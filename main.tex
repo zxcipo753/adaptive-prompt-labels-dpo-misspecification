@@ -1,0 +1,1344 @@
+\documentclass[11pt,letterpaper]{article}
+\usepackage[letterpaper,textwidth=6.25in,textheight=8.95in,centering,footskip=28pt]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage[hidelinks,unicode]{hyperref}
+\hypersetup{
+  pdftitle={The Value of Repeated Prompt Labels under DPO Misspecification},
+  pdfauthor={Peiwei Wu and Qian Peng},
+  pdfsubject={Minimax regret with a sparse comparison log and adaptive follow-up queries}
+}
+\newtheorem{theorem}{Theorem}
+\newtheorem*{criterion}{Consistency criterion}
+\newcommand{\E}{\mathbb E}
+\newcommand{\Prob}{\mathbb P}
+\newcommand{\Var}{\operatorname{Var}}
+\newcommand{\Cov}{\operatorname{Cov}}
+\newcommand{\KL}{D_{\mathrm{KL}}}
+\newcommand{\kl}{\mathrm{kl}}
+\newcommand{\TV}{\operatorname{TV}}
+\newcommand{\ind}{\mathbf 1}
+\newcommand{\err}{\mathcal E}
+\newcommand{\loss}{\mathcal L}
+\newcommand{\norm}[1]{\lVert #1\rVert}
+\newcommand{\arxiv}[1]{\href{https://arxiv.org/abs/#1}{arXiv:#1}}
+\setlength{\emergencystretch}{1.5em}
+\setlength{\parindent}{1.25em}
+\clubpenalty=10000
+\widowpenalty=10000
+\displaywidowpenalty=10000
+\raggedbottom
+\title{The Value of Repeated Prompt Labels\\under DPO Misspecification}
+\author{Peiwei Wu \and Qian Peng\thanks{Corresponding author. E-mail: qianpeng@student.unimelb.edu.au}}
+\date{December 28, 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+With a policy shared across prompts, unweighted direct preference optimization
+(DPO) pools win probabilities. The best shared policy for
+KL-regularized reward depends on the mean log odds. We study how many
+fresh comparisons recover this second quantity. For a bounded binary
+Bradley--Terry table on $N$ prompts, a uniform log of size
+$n\le cN^{1-1/r}$ leaves minimax regret bounded away from zero for fixed $c>0$ and $r\ge2$.
+With a hard budget of $B$ adaptive queries, the regret is of order
+$(1+B)^{-1}$ if every prompt is available. Restriction to logged prompts
+adds a term of order $(1+n)^{-1}$ for $N\ge2$. A schedule chosen before
+seeing the labels attains the unrestricted rate with optimal maximum
+depth of order $\log(1+B)+B/N$. We also determine the rate as prompt
+heterogeneity vanishes and characterize the fixed-budget limit by a
+Poisson experiment.
+\end{abstract}
+
+\section{Introduction}
+
+An annotator has compared the same two actions on several thousand
+prompts. Most prompts appeared once and a few appeared twice. Should
+the next round sample more prompts uniformly, repeat selected
+comparisons, or concentrate on prompts where the first action lost?
+
+The answer depends on the policy that will use the labels. Consider three
+equally common prompts with win probabilities $1/4,5/8,5/8$. A pooled
+sample gives each action half the wins in expectation. Yet the product
+of the three odds is $25/27$. Under the Bradley--Terry model the rewards
+therefore favor the second action on average. A policy constrained to use
+the same action distribution everywhere must distinguish these two
+averages. Repetition makes this possible because the chance of $k$
+consecutive wins on a randomly selected prompt is the mean of the
+$k$th powers of the win probabilities.
+
+For example, take $n=\lfloor\sqrt N\rfloor$ uniform comparisons and
+$B=\lfloor N^{1/4}\rfloor$ further labels. Adding another $B$ uniform
+comparisons leaves the worst-case regret bounded away from zero.
+Choosing which prompts to repeat reduces it to order $N^{-1/4}$,
+even with access confined to the log. Increasing the budget to $N$
+changes the role of access. Repeated comparisons on logged prompts
+then give order $N^{-1/2}$, while access to the full population gives
+order $N^{-1}$.
+
+How much does it help to see the outcomes before choosing what to
+repeat? We allow the learner to choose prompts and stop as a function
+of every answer so far. A randomized schedule fixed in advance already
+achieves the optimal order. Section~\ref{sec:revisit} shows how a loss
+can nevertheless change the best choice of a single revisit in a
+finite testing problem.
+
+\subsection{Related work}
+
+Rafailov et al.~\cite[Theorem~1]{dpo} express a reward in terms of a
+policy and a reference distribution. A given policy class may omit the
+representing policy. Gopalan, Ray Chowdhury and Banerjee
+\cite[Propositions~1 and~3]{gopalan} describe the preference projection
+induced by DPO and exhibit a reversal under misspecification.
+Nika et al.~\cite[Theorem~6.2]{nika} study approximation and coverage
+in a loglinear model. Here even a one-dimensional policy class leaves
+$N$ unknown reward differences. We ask how the allocation of
+comparisons affects regret to the best policy in that class.
+
+The statistical issue is familiar from binomial mixtures. The law of
+a word of length $k$ depends on the mixing distribution only through
+its first $k$ moments \cite{tian,wood}. Matching moments while separating a functional
+also underlies lower bounds based on polynomial approximation
+\cite{wu}. Lee and Valiant~\cite[Theorems~1 and~3]{lee} study adaptive
+sampling for the fraction of positive coins in a separated population.
+Our functional is smooth, and a passive log supplies a random number
+of previous trials at each member of a finite population. The few
+prompts observed many times determine which moments the log can
+resolve.
+
+Repeated Bernoulli trials can estimate logarithms by inverse binomial
+sampling \cite{inverse}. Chayti, El Bakkali and Saadi
+\cite[Definition~3.5 and Theorem~3.6]{chayti} use the same harmonically
+weighted all-win and all-loss products that we use below, with a random
+stopping time. We allocate deterministic numbers of blocks at each
+length to satisfy a hard budget on every realization. We prove matching
+bounds on how often a single prompt must be queried, and quantify the
+effect of allowing only a limited number of new prompts.
+
+\section{Policy regret and prompt access}\label{sec:setup}
+
+\paragraph{Observations.}
+Fix $0<a<1/2$, $\beta>0$, $c>0$ and an integer $r\ge2$. Put
+\[
+ I=[a,1-a],\quad g(p)=\log\frac{p}{1-p},\quad
+ M=\log\frac{1-a}{a},\quad L=\frac1{a(1-a)},\quad
+ \sigma(t)=\frac1{1+e^{-t}} .
+\]
+All logarithms are natural. At prompt $i\in[N]=\{1,\ldots,N\}$ the
+two rewards are $0$ and $g(p_i)$, with $p\in I^N$ an unknown
+deterministic table. The label is one when action~1 wins. Its
+probability is $p_i$, so the comparison link and its scale are known.
+The learner observes labels and prompt identities, with no reward
+observations.
+
+The initial log consists of $n$ independent uniform prompt draws with
+replacement and one label per draw. After seeing the log the learner
+may request at most $B$ fresh labels, choosing each prompt by the past
+observations and private randomness. Each label uses independent noise
+given its prompt and the table. The cap applies to every history,
+including histories on which the learner stops early. The unrestricted
+experiment allows both new and previously observed prompts. A restricted
+experiment allows at most $F$ distinct prompts outside the initial log.
+All counts are nonnegative integers, with $N\ge1$.
+
+\paragraph{Comparator.}
+A shared policy plays action~1 with the same probability $q\in[0,1]$
+at every prompt. Write $\kl(q\|w)=q\log(q/w)+(1-q)\log((1-q)/(1-w))$, with
+zero numerator terms set to zero. For the uniform reference policy let
+\[
+ \mu=\frac1N\sum_{i=1}^N g(p_i),\qquad
+ J_p(q)=q\mu-\beta\kl(q\|1/2),\qquad
+ A(t)=\beta\log\frac{1+e^{t/\beta}}{2}.
+\]
+The maximizer is $q_*=A'(\mu)=\sigma(\mu/\beta)$ and the maximum is
+$A(\mu)$. Substitution gives the unrestricted minimax risk
+\begin{equation}\label{eq:risk}
+ R_N(B)=\inf_{\mathcal A}\sup_{p\in I^N}\E_p[J_p(q_*)-J_p(\widehat q)]
+       =\inf_{\mathcal A}\sup_{p\in I^N}\E_p[\beta\kl(\widehat q\|q_*)].
+\end{equation}
+The infimum includes every randomized decision rule based on the
+comparisons. We suppress $n$ in the notation. The same identity at
+each individual prompt gives
+\[
+ \frac{\beta}{N}\sum_i\kl\bigl(q\|\sigma(g(p_i)/\beta)\bigr)
+   =\frac1N\sum_i A(g(p_i))-J_p(q).
+\]
+Thus the loss in \eqref{eq:risk} subtracts the unavoidable cost of
+sharing. For example, at $\beta=1$ with half the probabilities $1/4$
+and half $3/4$, the shared optimum $1/2$ still incurs absolute average
+KL equal to $\tfrac12\log(4/3)$ even if the entire table is known.
+
+\subsection{The effect of access and repetition}
+
+Unless specified otherwise, assume $0\le n\le cN^{1-1/r}$. Constants
+in $\lesssim$ and $\asymp$ may depend on $a,\beta,c,r$ alone. In
+particular, there is no upper restriction on $B$ relative to $N$.
+
+\begin{theorem}[Unrestricted access]\label{th:rate}
+There are positive constants $C_-,C_+$ such that
+\begin{equation}\label{eq:rate}
+ \frac{C_-}{1+B}\le R_N(B)\le\frac{C_+}{1+B}.
+\end{equation}
+The upper bound uses query locations chosen without observing any
+labels. The lower bound allows fully adaptive queries. For $N\ge4$ it
+continues to hold, up to a constant, on the subclass satisfying
+$\inf_{z\in\mathbb R}N^{-1}\sum_i(g(p_i)-z)^2\ge M^2/4$.
+\end{theorem}
+
+The log alone therefore leaves a positive uniform lower bound. Any
+diverging budget suffices for consistency, even if $B=o(n)$. In
+contrast, another $B\le n$ independent uniform draws leave the log
+within the same envelope with $2c$ in place of $c$. Replaying an old
+label is a function of the original data and gives no additional
+information.
+
+Let $D$ be the number of distinct logged prompts. Define
+\[
+ m=\min(N,D+F),\qquad v(m)=\frac{N-m}{N(m+1)},\qquad V_F=\E v(m).
+\]
+Only the log identities enter this expectation. The \emph{depth} of a
+schedule is the largest number of additional labels requested at one
+prompt on any possible path.
+
+\begin{theorem}[Access and depth]\label{th:frame}
+The risk $R_{N,F}(B)$ under the restriction to $F$ new prompts satisfies
+\begin{equation}\label{eq:frame}
+ R_{N,F}(B)\asymp \frac1{1+B}+V_F.
+\end{equation}
+In particular, for $N\ge2$ and access only to logged prompts,
+\begin{equation}\label{eq:logged}
+ R_{N,0}(B)\asymp \frac1{1+B}+\frac1{1+n}
+             \asymp\frac1{1+\min(B,n)}.
+\end{equation}
+With unrestricted access the optimal order of depth for attaining
+$O((1+B)^{-1})$ risk is
+\begin{equation}\label{eq:depth}
+ \log(1+B)+B/N
+\end{equation}
+as $B$ grows, uniformly in $N$. The necessary depth constant may depend
+on the prescribed risk constant.
+\end{theorem}
+
+The first term of \eqref{eq:depth} reflects the need to estimate a
+nonlinear function by sufficiently long strings. The second accounts
+for the finite number of available prompts. We prove
+Theorem~\ref{th:rate} in Section~\ref{sec:budget} and
+Theorem~\ref{th:frame} in Section~\ref{sec:depth}.
+Sections~\ref{sec:width} and~\ref{sec:dimension} vary the heterogeneity
+of the table and the dimension of the policy class, respectively.
+Section~\ref{sec:limit} identifies the limiting risk for fixed $B$
+at $n=\lfloor cN^{1-1/r}\rfloor$.
+
+\subsection{Which average does DPO estimate?}\label{sec:projection}
+
+Put $s=\sigma(-M/\beta)$. Clipping $q$ to $[s,1-s]$ improves or
+preserves $J_p(q)$ by concavity, since $q_*$ lies in this interval.
+Every clipped output has the form $A'(z)$ for $|z|\le M$. On this
+interval $s(1-s)/\beta\le A''\le1/(4\beta)$. Taylor's formula gives
+\begin{align}
+ J_p(q_*)-J_p(A'(z))
+ &=A(\mu)-A(z)-A'(z)(\mu-z) \notag\\
+ &\in\bigl[\ell_-(z-\mu)^2,\ \ell_+(z-\mu)^2\bigr],
+ &\ell_-&=\frac{s(1-s)}{2\beta},\qquad \ell_+=\frac1{8\beta}.
+ \label{eq:curvature}
+\end{align}
+One obtains the same bounds for $\beta\kl(q_*\|A'(z))$ by exchanging
+$z$ and $\mu$. For that orientation the derivative in the fitted
+probability has the sign of $q-q_*$, so clipping is again harmless.
+We henceforth bound the mean squared error for $\mu$ and clip gap
+estimates to $[-M,M]$.
+
+The DPO model predicts a win with probability
+$w(q)=\sigma(\beta\log(q/(1-q)))$ with the endpoint values given by
+continuity. Under uniform sampling its population logistic risk is
+\[
+ -\bar p\log w(q)-(1-\bar p)\log(1-w(q)),\qquad
+ \bar p=\frac1N\sum_i p_i .
+\]
+The minimizer is $A'(g(\bar p))$. In fact, the log labels alone are
+independent Bernoulli variables of mean $\bar p$. Their mean clipped
+to $I$ gives a prediction $\widehat w$ with
+$\E\kl(\bar p\|\widehat w)\le L/(4n)$ for $n>0$, by
+$\log x\le x-1$. This bounds excess logistic risk.
+
+To see the consequence for reward, repeat the triple
+$(1/4,5/8,5/8)$ from the introduction equally often, with $a\le1/4$.
+Here $\bar p=1/2$ and $\mu=\log(25/27)/3$. As $n\to\infty$ the log
+win fraction converges in probability to $1/2$, since its variance is
+$1/(4n)$. Appending any adaptively chosen $b\le B=o(n)$ labels changes
+that fraction by at most $B/n$ on every path. The unweighted pooled DPO
+fit therefore converges to $1/2$, also with fixed clipping around
+$1/2$. Boundedness and continuity of the reward imply that its expected
+regret converges to a value at least $\ell_-\log^2(27/25)/9>0$.
+
+\paragraph{A weighted realization.}
+Given a gap estimate $z$, distribute total weight $\sigma(z)$ equally
+over observed wins and the remaining weight over losses. When both
+occur, the fitted win probability is $\sigma(z)$, yielding the desired
+policy $A'(z)$. If a fit to observed labels is required, pad unused
+queries to $B$ on accessible prompts and use the constrained fit on
+$[s,1-s]$ if one outcome is missing. Conditional on each past, either
+outcome has probability at least $a$, so the exceptional probability
+is at most $2(1-a)^{n+B}$. The additional risk is
+$O((1+n+B)^{-1})$. Padding least-loaded prompts preserves the depth
+order for unrestricted access. With no data and no accessible prompt
+use $q=1/2$. The estimators below can also output $A'(z)$ directly.
+
+\section{A hard budget for fresh comparisons}\label{sec:budget}
+
+\subsection{Estimating the mean log odds in blocks}\label{sec:blocks}
+
+A plug-in estimate of the log odds can be infinite after a short run
+of wins. Instead, integrate the geometric series on $[0,1-a]$ to get
+the uniformly absolutely convergent expansion
+\begin{equation}\label{eq:series}
+ g(p)=\sum_{k\ge1}\frac{p^k-(1-p)^k}{k}.
+\end{equation}
+For $k$ fresh labels at one prompt let $X_k$ equal $1$ for all wins,
+$-1$ for all losses and zero otherwise. At probability $p$ its mean is
+the numerator in \eqref{eq:series}, and its second moment is at most
+$2(1-a)^k$. The decay makes it economical to use long blocks rarely.
+
+For $B\ge1$ put $\lambda=\sqrt{1-a}$ and allocate
+\[
+ b_k=\left\lfloor\frac{B(1-\lambda)\lambda^{k-1}}{k}\right\rfloor
+ \quad\text{blocks of length }k.
+\]
+Only finitely many $b_k$ are positive, and $\sum_k k b_k\le B$.
+Estimate $\mu$ by $\widehat\mu=\sum_{k:b_k>0}\overline X_k/k$,
+where $\overline X_k$ averages the $b_k$ blocks. Independent uniform
+prompts for the blocks suffice for the risk bound. We describe a
+balanced alternative to control the maximum depth.
+
+Start with $N$ slots of load zero, measuring load in labels. For each
+$k$ assign $\lfloor b_k/N\rfloor$ blocks to every slot, then one
+additional block to each of the $b_k\bmod N$ least loaded slots.
+Use a single uniform random permutation to assign the slots to actual
+prompts. All blocks use fresh labels. Adding a common load leaves the
+spread unchanged. For a pair of slots of which only one gets an extra
+block, the previously lighter slot gains $k$, so the new spread is at
+most the larger of $k$ and the old spread. Every used length satisfies
+$1\le B\lambda^{k-1}$. The maximum load is thus at most
+\[
+ B/N+1+\log(B)/\log(1/\lambda).
+\]
+
+At a used level, write $u_i=p_i^k-(1-p_i)^k$ and
+$\Var_{\rm pop}(u)=N^{-1}\sum_i(u_i-\bar u)^2$. For $N>1$ the
+covariance of two distinct entries of a uniform permutation is
+$-\Var_{\rm pop}(u)/(N-1)$, by summing over ordered pairs. Whole cycles
+have a fixed sum of conditional means. The remaining $v=b_k\bmod N$
+slots contribute variance $v(N-v)\Var_{\rm pop}(u)/(N-1)$ to that
+sum, at most $b_k\Var_{\rm pop}(u)$. For $N=1$ this variance vanishes.
+Conditional noise contributes $b_k$ times the average conditional
+variance in expectation. The law of total variance now gives
+$\Var(\overline X_k)\le 2\lambda^{2k}/b_k$. At an omitted level the
+squared mean of $X_k$ is at most $2\lambda^{2k}$.
+
+Write $\norm{Z}_2=(\E Z^2)^{1/2}$. The triangle inequality and
+$\max(1,\lfloor x\rfloor)\ge x/2$ for $x\ge0$ yield
+\begin{align}
+ \norm{\widehat\mu-\mu}_2
+ &\le\sum_{k\ge1}\frac{\sqrt2\,\lambda^k}{k\sqrt{\max(1,b_k)}}\notag\\
+ &\le\frac{2\sqrt\lambda}{\sqrt{B(1-\lambda)}}
+             \sum_{k\ge1}\frac{\lambda^{k/2}}{\sqrt{k}}
+ \le\frac{2\lambda}{\sqrt{B(1-\lambda)}(1-\sqrt\lambda)} .
+ \label{eq:upper}
+\end{align}
+The same permutation can therefore be used across levels. Taking zero
+as the estimate at $B=0$ proves the upper bound in \eqref{eq:rate} with
+\[
+ C_+=\ell_+\max\left\{M^2,
+       \frac{8\lambda^2}{(1-\lambda)(1-\sqrt\lambda)^2}\right\}.
+\]
+
+\subsection{Testing two distributions of tables}\label{sec:testing}
+
+For the converse we construct two random tables whose short strings
+of labels have exactly the same law. Each of the few long strings in
+the log can reveal information about the choice of table. So can a
+follow-up at an adaptively selected prompt. We first record the
+testing argument, including the cost of replacing a random table mean
+by its expectation.
+
+For finite laws $P,Q$ write $\KL(P\|Q)=\sum P\log(P/Q)$ and
+$\TV(P,Q)=\max_E|P(E)-Q(E)|$. We use
+\[
+ 2\TV(P,Q)^2\le\KL(P\|Q)\le\sum\frac{(P-Q)^2}{Q}.
+\]
+The upper bound follows from $\log x\le x-1$. For the lower bound,
+convexity of $x\log x$ shows that merging outcomes can only decrease
+KL. Merge to an event attaining total variation and use
+$\partial_u^2\kl(u\|v)=1/[u(1-u)]\ge4$ with the minimum at $v$.
+Attaching a common randomized transition leaves the likelihood ratio
+unchanged. Discarding the input then proves the same monotonicity for
+randomized observations. In a sequential experiment factorization of
+the likelihood and expectation of its logarithm give a sum of expected
+conditional divergences. Pad a stopped transcript with a null symbol.
+Actions under a common rule at a fixed history cost zero. One may
+include the independent random seed throughout, averaging conditional
+KL over it and using Cauchy--Schwarz for total variation.
+
+Suppose two priors give target means $m_0\pm\delta$ and target
+variances at most $v_0$. If the transcript KL is at most $1/8$, every
+test under equal prior odds has average error at least
+$(1-\TV)/2\ge3/8$. Classifying by the side of $m_0$ on which
+$\widehat\mu$ falls gives squared error to the corresponding prior
+mean at least $\delta^2$ on error. Since
+\[
+ (\widehat\mu-\mu)^2\ge
+ \tfrac12(\widehat\mu-m_0\mp\delta)^2-(\mu-m_0\mp\delta)^2,
+\]
+the minimax squared error $\err$ for the realized table satisfies
+\begin{equation}\label{eq:test}
+ \err\ge 3\delta^2/16-v_0 .
+\end{equation}
+Indeed each prior averages risks over admissible deterministic tables.
+For deterministic targets we use $3\delta^2/8$ directly.
+
+\subsection{A family with matching short words}\label{sec:matching}
+
+Fix $k\ge1$, $x>1/2$ and $u>0$ with $x+u\le1-a$. For $0\le j\le k$
+and $0\le t\le1$, define
+\begin{equation}\label{eq:family}
+ z_j=x+ju/k,\quad w_j=2^{-k}\binom{k}{j},\quad e_j=(-1)^{k-j},
+ \quad \nu_\pm\{z_j\}=w_j(1\pm te_j).
+\end{equation}
+The sum $\sum_j w_j e_j f(z_j)$ is $2^{-k}$ times the $k$th forward
+difference of $f$ with step $u/k$. Each difference lowers polynomial
+degree by at least one. The two laws thus have mass one and agree on
+all polynomial integrals of degree below $k$. This includes the
+probability of any specified ordered word with $s$ wins in $l<k$
+labels, whose likelihood is $p^s(1-p)^{l-s}$.
+
+For the log odds the same signed difference
+$D_k(x,u)=\sum_j w_j e_j g(z_j)$ is positive. In fact,
+\[
+ g^{(k)}(p)=(k-1)!\bigl((1-p)^{-k}+(-1)^{k-1}p^{-k}\bigr).
+\]
+The forward difference integrates $g^{(k)}(x+t_1+\cdots+t_k)$ over
+$[0,u/k]^k$. With $\rho=(1-x)/x<1$, the ratio
+$((1-p)/p)^k$ is at most $\rho$ throughout this cube. Hence
+\begin{equation}\label{eq:dk}
+ D_k(x,u)\ge(1-\rho)(k-1)!\left(\frac{u}{2k(1-x)}\right)^k
+       \ge\frac{1-\rho}{k}\left(\frac{u}{2e(1-x)}\right)^k .
+\end{equation}
+The last bound uses $\log(k!)\ge\int_1^k\log y\,dy$. Choosing $x$
+above $1/2$ keeps the even derivatives away from their zero at $1/2$.
+
+\subsection{The information in an adaptive transcript}\label{sec:expose}
+
+Use \eqref{eq:family} with $k=r$, $x=1/2+(1/2-a)/2$, $u=1-a-x$
+and write $D_*=D_r(x,u)$. Given a common sign draw the $N$ table
+entries independently from its law. Let $T_i$ count occurrences of
+prompt $i$ in the log. A prompt is frequent if $T_i\ge r$. Counting
+subsets of log positions with a common prompt gives
+\begin{equation}\label{eq:frequent}
+ \E\#\{i:T_i\ge r\}\le\E\sum_i\binom{T_i}{r}
+   =\binom nr N^{1-r}\le c^r/r! =:H .
+\end{equation}
+
+Condition on the log identities. Enlarge the observation by revealing
+the latent probability at every frequent prompt and then simulating
+its log labels. For $t\le1/2$ the KL of one such disclosure is at most
+$\sum_j4t^2w_j/(1-te_j)\le8t^2$. At every remaining prompt the log
+word has the same law under both signs. If its likelihood is $f$, the
+posterior weights after that word are $v_j(1\pm te_j)$, where
+\[
+ v_j=\frac{w_j f(z_j)}{\sum_b w_b f(z_b)},\qquad
+ \sum_j v_j e_j=0.
+\]
+This also covers an empty word.
+
+When the learner first queries a still hidden prompt, disclose its
+probability and then simulate the new label. At any fixed history the
+likelihood as a function of the table factors into a product of
+coordinate likelihoods times decision probabilities determined by the
+recorded history. Thus, given the sign, an unqueried coordinate retains
+exactly the posterior above, even if its selection depends on all
+previous answers. Replacing $w_j$ by $v_j$ in the disclosure bound
+gives the same $8t^2$. Every later label at that coordinate has zero
+conditional cost given the disclosure. The learner may ignore the extra
+information. By the sequential calculation and \eqref{eq:frequent},
+the original transcript laws $P_\pm$ satisfy
+\begin{equation}\label{eq:transcript}
+ \KL(P_+\|P_-)\le8t^2(H+B).
+\end{equation}
+This argument charges a prompt at its first disclosure, regardless of
+how many later visits it receives.
+
+Choose $t=1/(8\sqrt{1+H+B})$. The target means differ by $2tD_*$
+and each target has variance at most $M^2/N$. Equations
+\eqref{eq:test} and \eqref{eq:transcript} give
+\begin{equation}\label{eq:subtract}
+ \err\ge \frac{A_*}{1+B}-\frac{M^2}{N},\qquad
+ A_*=\frac{3D_*^2}{1024(1+H)} .
+\end{equation}
+
+\paragraph{Large budgets.}
+When $B$ is comparable to $N$, the fluctuation term in
+\eqref{eq:subtract} can hide the separation. Use two deterministic
+tables with constant gaps $+v$ and $-v$, where
+$v=\min(M,1/2)/\sqrt{1+n+B}$. The KL per label is at most
+$(2v)^2/8$ by \eqref{eq:curvature} for Bernoulli natural parameters
+at $\beta=1$. Every query has this bound, so the total is at most
+$1/8$. Testing gives
+\begin{equation}\label{eq:hom}
+ \err\ge\frac{P_*}{1+n+B},\qquad P_*=\tfrac38\min(M,1/2)^2 .
+\end{equation}
+If $M^2/N\le A_*/[2(1+B)]$, use \eqref{eq:subtract}. Otherwise
+$n\le cN<2cM^2(1+B)/A_*$ and \eqref{eq:hom} applies. This proves
+\eqref{eq:rate} with
+\[
+ C_-=\ell_-\min\left\{\frac{A_*}{2},
+                    \frac{P_*}{1+2cM^2/A_*}\right\}.
+\]
+
+\paragraph{Persistent heterogeneity.}
+For $N\ge4$ fix $\lfloor N/4\rfloor$ known entries at $a$ and the
+same number at $1-a$. Each set has size at least $N/8$. Their
+contribution to the mean squared distance from any constant gap $z$
+is at least $((M-z)^2+(-M-z)^2)/8\ge M^2/4$. Apply both tests on
+the remaining entries, which form at least half the population.
+The half-separations fall by at most a factor of two, and neither
+variance nor information bounds increase. Replacing $A_*,P_*$ by
+$A_*/4,P_*/4$ proves the final assertion of Theorem~\ref{th:rate}.
+
+\section{How often and how widely to repeat}\label{sec:depth}
+
+\subsection{A depth cap and an exact offline example}
+
+A cap on visits to any one prompt can leave all observed words too
+short to distinguish the two laws in \eqref{eq:family}, regardless
+of the total budget. For $k\ge r$ let $E_k=\{\max_iT_i<k\}$.
+Counting equal-prompt subsets as in \eqref{eq:frequent} gives
+\[
+ \Prob(E_k^c)\le\binom nk N^{1-k}
+       \le \frac{c^k}{k!}N^{1-k/r}\le \frac{c^k}{k!}.
+\]
+Fix $k_0\ge r$ such that $c^{k_0}/k_0!\le1/2$. Under a cap of $d$
+additional labels per prompt use \eqref{eq:family} with $t=1$ and
+order $j=k_0+d$, retaining $x,u$ from Section~\ref{sec:expose}.
+Conditional on log identities in $E_{k_0}$, generate in advance the
+logged words and $d$ future labels at every prompt. Each combined
+word has length below $j$. The integrated laws of the entire array
+agree under the two signs by independence and moment matching.
+Reading any part of this array adaptively preserves equality.
+
+Consequently the conditional expectation $z_0$ of the estimated gap
+on $E_{k_0}$ is common to both signs. Since the event uses only log
+identities, the two conditional target means remain
+$m_0\pm D_j(x,u)$. Jensen's inequality bounds the average conditional
+squared error from below by
+$\tfrac12\sum_{\pm}(z_0-m_0\pm D_j(x,u))^2\ge D_j(x,u)^2$. Thus
+\begin{equation}\label{eq:cap}
+ R_N^{\mathrm{cap}\ d}(B)\ge\frac{\ell_-}{2}D_{k_0+d}(x,u)^2 .
+\end{equation}
+Each sign mixes at most $(k_0+d+1)^N$ deterministic tables. Setting
+$d=0$ gives a finite witness to the uniform offline lower bound.
+
+Equations \eqref{eq:dk} and \eqref{eq:cap} give a lower bound
+$c_1e^{-c_2d}$ with positive constants, using $j\le e^j$. Hence risk
+at most $C/(1+B)$ requires $d\ge c_3\log(1+B)-c_4$. Furthermore at
+most $Nd$ labels can be used. Applying \eqref{eq:hom} with this
+budget gives $d\ge(\ell_-P_*/C)(1+B)/N-c-1$. The larger of these two
+requirements and the load bound in Section~\ref{sec:blocks} prove
+\eqref{eq:depth}.
+
+\paragraph{Five tables on four prompts.}
+Take $N=4,n=2,a=1/4,\beta=1$ and fix $p_1=1/4$, $p_2=3/4$.
+One hypothesis has $p_3=p_4=5/8$. The other chooses each of the last
+two entries independently and uniformly from $\{1/2,3/4\}$. Every
+table is heterogeneous. On distinct logged prompts, an event of
+probability $3/4$, the two laws agree because both free entries have
+mean $5/8$. The difference between the expected targets is
+\[
+ \frac12\left(\frac12\log3-\log(5/3)\right)=\frac14\log(27/25).
+\]
+Using half this distance in the conditional Jensen argument and
+$\ell_-=3/32$ gives
+\begin{equation}\label{eq:five}
+ R_4(0)\ge\frac9{8192}\log^2(27/25)>\frac1{165888}.
+\end{equation}
+The strict inequality follows by integrating $1/x$ from $1$ to
+$27/25$, which gives more than $2/27$. Of the $64$ ordered labeled
+logs, $48$ have distinct prompts. Only the eight outcomes from
+repeating a free prompt have different masses, each by $1/1024$.
+The unconditional total variation is $1/256$. Conditioning on the
+identity event above also controls the random target.
+
+\subsection{When following a loss helps}\label{sec:revisit}
+
+A small testing problem illustrates the effect of outcome-dependent
+selection. Take $a\le3/16$. Condition on two distinct logged
+prompts and allow one revisit. Under one hypothesis every probability
+equals $m_*=11/16$. Under the other each is independently $9/16$ or
+$13/16$ with equal probabilities. The mean is again $m_*$ and the
+variance is $v_*=1/64$. The two initial labels have the same joint law
+under both hypotheses.
+
+After a win, the predictive probabilities for the next win differ by
+$v_*/m_*$, since the second hypothesis gives $\E[p^2]/\E[p]$.
+After a loss the magnitude is $v_* /(1-m_*)$, from
+$\E[p(1-p)]/\E[1-p]$. The latter is larger. Because the log laws
+agree, joint total variation equals the average conditional
+difference. Revisiting the first prompt always yields $2v_*=1/32$.
+Revisiting a losing prompt whenever possible maximizes the conditional
+difference and gives
+\[
+ (1-m_*^2)\frac{v_*}{1-m_*}+m_*^2\frac{v_*}{m_*}
+       =\frac{19}{512}>\frac1{32}.
+\]
+This is a gain in distinguishing these hypotheses. The minimax
+reward rate in Theorem~\ref{th:rate} is already attained by a
+preassigned design.
+
+\subsection{The cost of unseen prompts}\label{sec:coverage}
+
+To prove \eqref{eq:frame}, augment the logged set by a uniform subset
+of unseen prompts to form a sampling frame $S$ of size $m$. Choosing
+the frame privately is allowed even if $F>B$, since only actual
+queries count against either budget. Conditional on $m$ the frame is
+uniform by permutation symmetry. When $m>0$, use the block estimator
+on $S$, ignoring logged labels. Given $S$, the squared error for its
+mean log odds is $O((1+B)^{-1})$. For any fixed list $u_i$ of range
+at most $b$, the permutation covariance calculation yields, for $N>1$,
+\begin{equation}\label{eq:samp}
+ \E[(\bar u_S-\bar u)^2\mid m]
+ =\frac{N-m}{m(N-1)}\frac1N\sum_i(u_i-\bar u)^2
+ \le 4b^2v(m).
+\end{equation}
+For $m=N=1$ this error is zero. When $m=0$ use the zero gap estimate
+and recall $v(0)=1$. Adding the two errors in mean square proves the
+upper bound.
+
+For the lower bound grant the learner the exact values of all logged
+prompts and enough additional exact values to reach $m$ distinct
+prompts, for free. The additional choices can be sequential. This
+experiment can simulate all requested labels and pad the unused
+disclosures at the end. Draw $U$ uniformly on $[0,1]$ and, given
+$U$, take independent $Z_i$ of law $\mathrm{Bernoulli}(U)$. Set
+$p_i=1-a$ if $Z_i=1$ and $p_i=a$ otherwise, so $g(p_i)=M(2Z_i-1)$.
+Conditional on log identities and $U$, each newly exposed indicator
+is a fresh Bernoulli draw even under adaptive selection. At a fixed
+path, simulated labels and decision factors given the exposed values
+carry no further information about $U$.
+
+If $s_0$ of the $m$ disclosed indicators equal one, the posterior
+density of $U$ given the data $\mathcal D$ is proportional to
+$u^{s_0}(1-u)^{m-s_0}$. Taking ratios of the integrals
+$\int_0^1u^b(1-u)^d\,du=b!d!/(b+d+1)!$ gives
+\[
+ \Var(U\mid\mathcal D)
+ =\frac{(s_0+1)(m-s_0+1)}{(m+2)^2(m+3)}
+ =\frac{\E[U(1-U)\mid\mathcal D]}{m+2}.
+\]
+The remaining indicators are conditionally independent given $U$ and
+$\mathcal D$. Since $m$ uses only log identities, $\E[U(1-U)\mid m]=1/6$.
+The two terms of conditional variance give
+\begin{align}
+ \E\left[\Var\left(N^{-1}\sum_i Z_i\mid\mathcal D\right)\,\middle|\,m\right]
+ &=\frac{N-m}{6N^2}+\frac{(N-m)^2}{6N^2(m+2)}\notag\\
+ &=\frac{(N-m)(N+2)}{6N^2(m+2)}\ge\frac{v(m)}{12}.
+ \label{eq:bayes}
+\end{align}
+The posterior mean minimizes squared loss. Multiply
+\eqref{eq:bayes} by $4M^2$ for $\mu$, take expectations and combine
+with Theorem~\ref{th:rate} using $\max(x,y)\ge(x+y)/2$.
+This proves \eqref{eq:frame}.
+
+For $F=0$ and $N\ge2$, $D\le n$ and
+$\E[(N-D)/N]=(1-1/N)^n\ge e^{-2c}$, using
+$\log(1-x)\ge-x/(1-x)$. Thus $V_0\ge e^{-2c}/(1+n)$. For $n>0$,
+$n^2\le D\sum_iT_i^2$ and $\E\sum_iT_i^2=n+n(n-1)/N$, which give
+$\E[1/D]\le1/n+(n-1)/(nN)\le(1+c)/n$. For $n=0$ we have $v(D)=1$.
+This establishes \eqref{eq:logged} and completes Theorem~\ref{th:frame}.
+
+\section{When prompt probabilities are close}\label{sec:width}
+
+Suppose the learner knows a bound $h$ on the range of probabilities
+but does not know their center. At small $h$ the first-order term of
+a Taylor expansion can be estimated accurately even without repeated
+prompts. A term of order $k$ can have size $h^k$. The log offers
+roughly $n^k/N^{k-1}$ opportunities to measure it, while each new
+label distinguishes nearby mixtures with information of order at most
+$h^2$. The following result makes these scales precise.
+
+\begin{theorem}[Known width, unknown center]\label{th:width}
+Restrict the table to $\max_i p_i-\min_i p_i\le h$, with
+$0\le h\le1-2a$. Put
+\[
+ T=\frac1{1+n+B},\qquad Q_k=\frac{n^k}{N^{k-1}},\qquad
+ W_k=\frac{h^{2k}}{1+Q_k h^{2k}+Bh^2},\qquad W=\max_{2\le k\le r}W_k.
+\]
+Uniformly in $h$, the unrestricted and restricted risks satisfy
+\begin{equation}\label{eq:width}
+ R_N(B,h)\asymp T+W,\qquad
+ R_{N,F}(B,h)\asymp T+W+h^2V_F .
+\end{equation}
+In the restricted formula use effective budget zero if $n=F=0$.
+\end{theorem}
+
+For $r=2$, $Q_2\le c^2$, so the nonlinear term is of order
+$h^4/(1+Bh^2)$. In this case a budget on the scale $h^{-2}$ starts
+to reduce the worst-case quadratic correction by a constant factor.
+At $h=0$ all labels have the same success probability. Clipping their
+mean to $I$ and applying $g$ gives the upper bound $O(T)$ since
+$4\le g'\le L$, with a constant estimate if there are no observations.
+The lower bound follows from \eqref{eq:hom}. These derivative bounds
+also relate the width in probabilities to the best uniform
+approximation of the reward gaps by a constant, up to fixed factors.
+The estimator below uses $h$ explicitly.
+
+\subsection{Two sources of information}\label{sec:local-lower}
+
+Equation \eqref{eq:hom} gives $\err\gtrsim T$ at every width. Replacing
+$a,1-a$ in the prior for \eqref{eq:bayes} by $1/2-h/2,1/2+h/2$
+gives $\err\gtrsim h^2V_F$, since the gap difference is at least
+$4h$. If no prompt can be accessed, the first bound with effective
+budget zero and a constant estimate suffice. Otherwise $m\ge1$.
+For unrestricted access take $F=N$.
+
+First let $0<h\le h_0=\min\{(1/2-a)/2,a/16\}$. Fix $2\le k\le r$
+and use \eqref{eq:family} with the same $x$ as in
+Section~\ref{sec:expose}, $u=h$ and $t\le1/2$. The half-distance of
+the target means is $tD_k(x,h)\gtrsim th^k$ by \eqref{eq:dk}.
+The target variance is at most $L^2h^2/N$. Revealing the latent
+probabilities as in \eqref{eq:transcript} would discard the small
+width factor in the information per label. We calculate the
+likelihoods of the actual observations instead.
+
+\paragraph{The log.}
+For a prompt with $l$ labels, take the product Bernoulli law at $x$
+as baseline. The relative density at $p$ is
+\[
+ \prod_{b=1}^{l}\bigl(1+(p-x)Z_b\bigr),\qquad
+ Z_b=\frac{Y_b-x}{x(1-x)}.
+\]
+The variables $Z_b$ are independent and centered under the baseline,
+with second moment $v_x=1/[x(1-x)]$. Products indexed by different
+subsets are orthogonal because a coordinate occurs exactly once in
+their product. In the difference of the two mixture densities the
+coefficients of degree below $k$ vanish. A coefficient of degree
+$j\ge k$ is at most $2th^j$ in absolute value. The negative mixture
+density is at least $2^{-k-1}$ from its atom at $x$. Bounding KL by
+the squared density difference divided by this lower bound gives an
+upper bound of
+$2^{k+3}t^2\sum_{j=k}^l\binom lj(v_xh^2)^j$
+for this prompt. Given the identities, prompt words are independent
+under each sign. Summing as in \eqref{eq:frequent} gives
+\begin{equation}\label{eq:logkl}
+ \KL(P_+^{\mathrm{log}}\|P_-^{\mathrm{log}})
+ \le 2^{k+3}t^2N\sum_{j\ge k}\frac{(nv_xh^2/N)^j}{j!}
+ \le C_kt^2Q_kh^{2k},
+\end{equation}
+where $C_k=2^{k+3}v_x^ke^{cv_x}/k!$ suffices since $n/N\le c$.
+
+\paragraph{A follow-up.}
+At a fixed history let $w'$ be the posterior weights for the selected
+prompt obtained from the untilted $w_j$ using all its previous labels.
+By the path factorization of Section~\ref{sec:expose} the actual
+weights are proportional to $w'_j(1\pm te_j)$. The difference between
+the two predictive win probabilities is
+\[
+ \frac{2t\,\Cov_{w'}(z_j,e_j)}{1-t^2(\E_{w'}e_j)^2}.
+\]
+Since $|z_j-\E_{w'}z_j|\le h$ and the denominator is at least $3/4$,
+its magnitude is at most $3th$. The probabilities belong to $I$,
+so the conditional KL is at most $9Lt^2h^2$. Combining this with
+\eqref{eq:logkl} allows
+$t=\gamma(1+Q_k h^{2k}+Bh^2)^{-1/2}$, where a fixed sufficiently
+small $\gamma>0$ ensures $t\le1/2$ and transcript KL at most $1/8$.
+By \eqref{eq:test},
+\begin{equation}\label{eq:smalltest}
+ \err\ge c_kW_k-L^2h^2/N,\qquad c_k>0.
+\end{equation}
+For $B\le N$, $1/N\le(c+2)T$, so \eqref{eq:hom} bounds the
+subtraction by a constant times $\err$. For $B>N$,
+$W_k\le h^{2k-2}/B\le1/B\le(c+2)T$. Taking the maximum establishes
+the small-width lower bound.
+
+When $h\ge h_0$, the subclass of width $h_0$ already gives order
+$(1+B)^{-1}$ from $k=r$, since $Q_r\le c^r$. In this range
+$W_r\gtrsim(1+B)^{-1}$, each $W_k\le2/(1+B)$ and $h^2V_F\asymp V_F$.
+Theorem~\ref{th:frame} gives the matching upper bound.
+
+\subsection{Choosing which terms to estimate from the log}
+
+It remains to construct the estimator for $0<h\le h_0$. For $B\ge n$
+apply the block estimator on the frame $S$ and use \eqref{eq:samp}
+with gap range at most $Lh$. The resulting squared error is
+$O((1+B)^{-1}+h^2V_F)$ and $(1+B)^{-1}\le2T$. If $B<n<4r$ a
+constant estimate suffices up to a constant times $T$. Hence take
+$n\ge4r$ and $B<n$.
+
+Let $z$ be the mean of the first $\lfloor n/2\rfloor$ log labels
+clipped to $I$, so $\E(z-\bar p)^2\le C/n$. On
+$G=\{|z-\bar p|\le h\}$ we have $|p_i-z|\le2h$ for every $i$.
+Project the final gap estimate onto
+\[
+ [-M,M]\cap[g(z)-2Lh,g(z)+2Lh].
+\]
+This interval contains $\mu$ on $G$. Off $G$, projection ensures
+absolute error at most $L(3h+|z-\bar p|)\le4L|z-\bar p|$. Hence the
+contribution of $G^c$ to squared error is $O(1/n)=O(T)$ even if $G$
+is unlikely.
+
+On $G$ the expansion about $z$ converges absolutely for each $p_i$,
+with coefficients
+\begin{equation}\label{eq:taylor}
+ g(p)=g(z)+\sum_{k\ge1}\alpha_k(z)(p-z)^k,\qquad
+ \alpha_k(z)=\frac{(-1)^{k-1}z^{-k}+(1-z)^{-k}}{k}.
+\end{equation}
+Indeed $2h<a$ and the two logarithmic series give
+$|\alpha_k(z)|\le2/(ka^k)$. Let $j$ be the first $k\in\{2,\ldots,r\}$
+with $Q_kh^{2k}\le1+Bh^2$, or $r$ if none exists. Then
+\begin{equation}\label{eq:cutoff}
+ \frac1{Q_k}\le2W_k\quad(2\le k<j),\qquad
+ \frac{h^{2j}}{1+Bh^2}\le(2+c^r)W_j .
+\end{equation}
+For the second inequality a crossing gives the factor two, and the
+fallback uses $Q_r\le c^r$. Thus the log can estimate terms of degree
+below $j$ to the required precision. We use fresh comparisons for the
+remaining series.
+
+\paragraph{Low orders from collisions.}
+Use the remaining $n'\ge n/2$ independent log pairs $(I_b,Y_b)$ to
+form, for $1\le k<j$,
+\begin{equation}\label{eq:statistic}
+ U_k=\frac{N^{k-1}}{\binom{n'}k}
+ \sum_{\substack{A\subset[n']\\ |A|=k}}
+ \ind\{I_b\text{ equal for all }b\in A\}\prod_{b\in A}(Y_b-z).
+\end{equation}
+Given $z$, each summand before normalization has mean
+$N^{-k}\sum_i(p_i-z)^k$. Thus $U_k$ is unbiased for the population
+mean of $(p_i-z)^k$. Disjoint subsets give independent terms.
+Two subsets sharing $l\ge1$ positions require all $2k-l$ identities
+to agree for their product to be nonzero. After both factors
+$N^{k-1}$ the absolute expected product is at most $N^{l-1}$ and the
+absolute covariance is at most $2N^{l-1}$. For a given first subset,
+the fraction of second subsets with at least $l$ shared positions is
+at most $\binom{k}{l}(k/(n'-k+1))^l$, by a union bound. Hence
+\begin{equation}\label{eq:variance}
+ \Var(U_k\mid z)\le C_r\sum_{l=1}^k\frac{N^{l-1}}{n^l}
+             \le C_{r,c}/Q_k .
+\end{equation}
+Only the last inequality needs $n/N\le c$. Let $P_{j-1,z}$ be the
+Taylor polynomial through degree $j-1$. By \eqref{eq:cutoff} and
+$1/Q_1=1/n$, the estimate $g(z)+\sum_{k=1}^{j-1}\alpha_k(z)U_k$
+has squared error $O(T+W)$ for the population mean of $P_{j-1,z}$.
+Here conditioning is on the pilot alone, leaving the unused part of
+the log independent.
+
+\subsection{Estimating the remainder by repeated batches}
+
+A single centered label still has variance of constant order at small
+$h$. Averaging about $h^{-2}$ labels reduces the noise to the scale
+of the deviations $p_i-z$. Products of independent such averages can
+then estimate the Taylor remainder without losing its small scale.
+
+Form $S$ as in Section~\ref{sec:coverage}. Given the full log and the
+frame, put $l_0=\lceil h^{-2}\rceil$, $H_0=\lfloor B/l_0\rfloor$,
+and for $k\ge j$ use
+\[
+ w_k'=\frac{2^{-(k-j+1)}}{k},\qquad d_k=\lfloor H_0w_k'\rfloor
+\]
+independent blocks. Each block chooses one uniform prompt in $S$,
+takes $k$ independent batches of $l_0$ labels there and contributes
+$\alpha_k(z)\prod_{b=1}^k(\overline Y_b-z)$, with $\overline Y_b$
+the batch means. Sum the block averages over all levels with $d_k>0$.
+The total cost is at most $l_0H_0\le B$.
+
+Each block has mean equal to its Taylor term averaged over $S$. On
+$G$, given the selected prompt $i$, each batch factor has second
+moment
+\[
+ (p_i-z)^2+\frac{p_i(1-p_i)}{l_0}
+       \le4h^2+\frac1{4l_0}\le9h^2.
+\]
+The conditional root second moment of the block is therefore at most
+$2(3h/a)^k/k$. For $H_0\ge1$,
+$\max(1,d_k)\ge H_0w_k'/2\ge(1+H_0)w_k'/4$, and the last bound
+also holds for $H_0=0$. Repeating the calculation of \eqref{eq:upper}
+including omitted levels bounds the conditional root mean squared
+error for the frame average of $g-P_{j-1,z}$ by
+\begin{align*}
+ \frac4{\sqrt{1+H_0}}\sum_{k\ge j}
+  (3h/a)^k\frac{2^{(k-j+1)/2}}{\sqrt k}
+ &\le\frac{8\sqrt2(3h/a)^j}{\sqrt{j(1+H_0)}}\\
+ &\le C_{a,r}\frac{h^j}{\sqrt{1+Bh^2}} .
+\end{align*}
+Indeed the ratio of successive summands is at most
+$3\sqrt2 h/a<1/2$. Also $B<(1+H_0)l_0$ and $l_0h^2\le2$, so
+$1+Bh^2\le3(1+H_0)$. The square is $O(W)$ by \eqref{eq:cutoff}.
+
+\paragraph{From the frame to the population.}
+The pilot $z$ and the frame $S$ may be dependent. Expanding
+$P_{j-1,z}$ in powers of $p$ gives coefficients uniformly bounded
+over $z\in I$ because $j\le r$. Thus the discrepancy between the
+frame and population averages of the remainder is bounded pathwise by
+\[
+ |\overline{g(p)}_S-\overline{g(p)}|
+   +C_{a,r}\sum_{l=1}^{r-1}|\overline{p^l}_S-\overline{p^l}|.
+\]
+All lists on the right are fixed and have range $O_{a,r}(h)$.
+Conditioning only on $m$ in \eqref{eq:samp} and squaring the finite
+sum gives $O(h^2V_F)$ in expectation. Add the polynomial and
+remainder estimates and project as above. The three squared error
+bounds on $G$ and the pilot bound on $G^c$ prove
+Theorem~\ref{th:width}. The unrestricted query locations can again
+be chosen without the labels.
+
+\section{Contextual policies}\label{sec:dimension}
+
+The shared policy has just one free probability. When the policy may
+vary across prompts, the dimension controls how many directions of
+the reward vector the learner must estimate. We measure dimension in
+the space of action probabilities.
+
+\begin{theorem}[Convex policy classes]\label{th:dimension}
+Let $\mathcal K\subset[0,1]^N$ be known, nonempty, compact and convex,
+of affine dimension at most $d$, where $1\le d\le N$. For unrestricted
+queries and outputs in $\mathcal K$, define
+\[
+ J_p(q)=N^{-1}\sum_{i=1}^N
+       \bigl[q_i g(p_i)-\beta\kl(q_i\|1/2)\bigr].
+\]
+The minimax expected regret to the best member of $\mathcal K$ is at
+most $C d/(d+B)$. For a known partition into $d$ groups whose sizes
+differ by at most one, with one free probability in each group, the
+risk is at least $c' d/(d+B)$ for some $c'>0$.
+\end{theorem}
+
+\begin{proof}
+Use $\langle u,v\rangle=N^{-1}\sum_i u_iv_i$ on functions of the
+prompt and let $f_1,\ldots,f_b$ be an orthonormal basis of the span
+of differences of policies in $\mathcal K$, with $b\le d$. If $b=0$
+the regret is zero. Write $f(i)=(f_1(i),\ldots,f_b(i))$, so that
+$N^{-1}\sum_i\norm{f(i)}^2=b$ in Euclidean norm. The only unknown
+vector affecting objective differences is
+$v=N^{-1}\sum_i f(i)g(p_i)$. In the independent uniform block design
+of Section~\ref{sec:blocks}, multiply each $X_k$ by $f(i)$. Its
+expected squared norm is at most $2b\lambda^{2k}$. Cross inner
+products of independent centered vectors have mean zero. The
+calculation of \eqref{eq:upper} therefore gives
+$\E\norm{\widehat v-v}^2\le Cb/B$ for $B\ge1$.
+
+Fix $q_0\in\mathcal K$ and maximize the estimated objective using
+$\widehat v$ on the basis coordinates of $q-q_0$, keeping the exact
+penalty. A maximizer $\widehat q$ exists by compactness. The objective
+is $4\beta$-strongly concave in the normalized prompt norm since the
+second derivative of binary KL is at least four. The chord inequality
+extends to endpoints by continuity. On the segment from $\widehat q$
+to a true maximizer $q_*$, divide that inequality by the segment
+fraction and let the fraction decrease to zero. Optimality of
+$\widehat q$ gives an estimated objective gap at least
+$2\beta\norm{\widehat q-q_*}^2$. It follows that the true regret is
+at most
+\[
+ \norm{\widehat v-v}\,\norm{\widehat q-q_*}
+       -2\beta\norm{\widehat q-q_*}^2
+ \le \frac{\norm{\widehat v-v}^2}{8\beta}.
+\]
+For $B<d$ the range bound $2M+\beta\log2$ suffices. This proves the
+upper bound without any restriction on the maximum basis norm.
+
+For the partition class each group $b$ has weight in
+$[1/(2d),2/d]$. Apply \eqref{eq:curvature} separately in each group.
+Assign independent fair signs to groups and draw independent entries
+within each group from \eqref{eq:family} of order $r$ with its sign,
+as in Section~\ref{sec:expose}. Write $B_b$ for the number of
+follow-ups in group $b$ and $H_b$ for its expected number of frequent
+prompts, so $\sum_bH_b\le H$.
+
+In the test for group $b$, reveal all other signs. Conditional on
+them, comparing the positive sign with the negative one costs at most
+$8t^2(H_b+\E[B_b\mid +,\text{ other signs}])$ in KL by the disclosure
+argument. Observations outside the tested group have the same
+conditional law at a fixed history. Averaging over the other signs
+gives $\E[B_b\mid\text{sign}_b=+]\le2\E B_b$. The mean divergence
+over the $d$ tests is at most $8t^2(H+2B)/d$. Taking
+\[
+ t=\frac1{8\sqrt{1+(H+2B)/d}}
+\]
+bounds the mean divergence by $1/8$. By Cauchy--Schwarz the average
+total variation is at most $1/4$, so the average testing error is at
+least $3/8$. The half-separation in each group is $tD_*$, and its
+target variance is at most $2M^2d/N$. Apply the squared error
+argument of \eqref{eq:test} in each group, average over groups and
+use the minimum group weight. For positive constants $c_1,c_2$, this gives the regret lower bound
+\begin{equation}\label{eq:grouptest}
+ c_1\frac{d}{d+B}-c_2\frac dN .
+\end{equation}
+
+For a second test set the gaps constant within each group at
+independent signs times $v=\min(M,1/4)/\sqrt{1+(n+B)/d}$.
+The per-label bound from \eqref{eq:hom} gives mean divergence at most
+$v^2(n+2B)/(2d)\le1/8$. The factor two again allows the allocation to
+depend on signs through the data. The targets are deterministic given
+the signs, yielding a lower bound $c_3d/(d+n+B)$. If
+$c_2d/N\le c_1d/[2(d+B)]$ use \eqref{eq:grouptest}. Otherwise
+$n\le cN\le(2cc_2/c_1)(d+B)$ and the second bound suffices.
+\end{proof}
+
+Taking $d=N$ yields order $N/(N+B)$ for a separate policy at each
+prompt. Dimension alone cannot force a positive lower bound for
+every class, since convex sets of fixed dimension can have
+arbitrarily small diameter.
+
+\section{The fixed-budget limit}\label{sec:limit}
+
+At $n=\lfloor cN^{1-1/r}\rfloor$ there are many prompts of each
+multiplicity below $r$, only a bounded expected number of multiplicity
+$r$, and typically none of larger multiplicity. Short words teach the
+learner low moments and provide prompts that can be selected for
+continuation. The few words of length $r$ must be retained individually.
+We now identify the minimax value of this limiting experiment.
+
+For any probability law $\nu$ on $I$ put $m_j=\int p^j\,d\nu(p)$,
+$m_0=1$ and $u_\nu=\int g\,d\nu$. A word $y$ with $w$ wins and $f$
+losses has likelihood $l_y(p)=p^w(1-p)^f$. Its continuation uses a
+hidden probability drawn from the posterior
+\[
+ \nu_y(dp)=\frac{l_y(p)\nu(dp)}{\int l_y\,d\nu}.
+\]
+Every subsequent label at that prompt uses the same hidden probability
+and fresh independent noise. The empty word gives $\nu$ itself.
+
+\begin{theorem}[A Poisson decision problem]\label{th:limit}
+Fix $r\ge2$, $c>0$ and an integer $B\ge0$. For parameter $\nu$,
+consider the following observations and decisions.
+\begin{enumerate}
+\setlength{\itemsep}{2pt}
+\item Reveal $m_1,\ldots,m_{r-1}$ exactly. Draw
+$Z\sim\mathrm{Poisson}(\eta)$, $\eta=c^r/r!$, with law independent of
+$\nu$.
+\item Supply $Z$ distinct prompts. Each has an independent hidden
+probability from $\nu$ and an observed ordered word of $r$ labels at
+that probability. Retain the hidden probabilities.
+\item Spend at most $B$ additional labels. At cost one, continue any
+supplied or previously opened prompt, or open a fresh prompt with
+any specified prefix $y$ of length less than $r$ and receive its first
+continuation label. Each opening draws independently from $\nu_y$.
+The requested prefix is free.
+\item Output $q\in[0,1]$ and incur loss
+$\loss(q,u_\nu)=A(u_\nu)-q u_\nu+\beta\kl(q\|1/2)$.
+\end{enumerate}
+Let $V_{r,c,B}$ be the infimum over randomized rules of the supremum
+over $\nu$ of expected loss. If $n=\lfloor cN^{1-1/r}\rfloor$, then
+\begin{equation}\label{eq:limit}
+ \lim_{N\to\infty}R_N(B)=\lim_{N\to\infty}R_{N,0}(B)=V_{r,c,B}.
+\end{equation}
+Restricting $\nu$ to laws with at most $r+B+2$ atoms leaves this value
+unchanged.
+\end{theorem}
+
+By Theorem~\ref{th:rate} this value is positive for every fixed $B$.
+The characterization is variational. In particular,
+\eqref{eq:limit} makes no claim of uniform convergence for growing
+budgets.
+
+\subsection{Occupancies at the threshold}\label{sec:count}
+
+Let $C_l=\#\{i:T_i=l\}$ and $(b)_j=b(b-1)\cdots(b-j+1)$. Assigning
+log positions to $j$ specified distinct prompts gives
+\begin{equation}\label{eq:falling}
+ \E(C_l)_j=\frac{(N)_j(n)_{lj}}{(l!)^jN^{lj}}(1-j/N)^{n-lj}.
+\end{equation}
+Impossible assignments have value zero and $0^0=1$ here. For $l=r$
+the right side converges to $\eta^j$ for fixed $j$ and is at most
+$\eta^j$ for all $j$. The inversion identity
+\[
+ \Prob(C_r=z)=\sum_{t\ge0}\frac{(-1)^t}{z!\,t!}\E(C_r)_{z+t}
+\]
+follows by evaluating the sum at a fixed count $b\ge z$, which gives
+$\binom bz(1-1)^{b-z}$. The summable bound $\eta^{z+t}/(z!\,t!)$
+allows passage to the limit, giving $e^{-\eta}\eta^z/z!$. The two
+tails above $K$ are at most $\eta/K$ by the first moments. Thus the
+convergence holds in total variation. Also
+\[
+ \Prob(\max_i T_i>r)\le\binom n{r+1}N^{-r}=o(1).
+\]
+For $0\le l<r$, \eqref{eq:falling} gives
+$\E C_l\sim c^lN^{1-l/r}/l!$ and
+$\E(C_l)_2/(\E C_l)^2\to1$. Expanding the variance proves
+$C_l/\E C_l\to1$ in probability.
+
+\subsection{Simulating a finite learner from the limiting experiment}
+
+For a fixed $\nu$ draw the $N$ table entries independently from $\nu$.
+The resulting $\mu$ has $\E|\mu-u_\nu|\le M/\sqrt N$. Since
+$\partial_u\loss(q,u)=A'(u)-q$ lies in $[-1,1]$, replacing $\mu$
+by $u_\nu$ changes expected loss by at most $M/\sqrt N$ for any
+data-dependent output.
+
+Couple $C_r$ to $Z$ with mismatch probability equal to their total
+variation by placing the common mass of the two laws on the diagonal.
+Given the supplied $Z$, sample $C_r$ from this coupling and then
+sample ordered log identities from their known conditional law given
+$C_r$. The simulation uses no knowledge of $\nu$. Return a fixed
+output on mismatch or if some multiplicity exceeds $r$. The probability
+of either event is $o(1)$ uniformly in $\nu$.
+
+On agreement, assign the $Z$ supplied words in random order to the
+prompts of multiplicity $r$. For each shorter log generate its word
+independently with probability $\int l_y\,d\nu$, available from the
+revealed moments. At the first request for a shorter-log prompt, open
+a prompt with that prefix in the limit experiment, retaining its
+identity for later requests. An unseen prompt uses the empty prefix.
+By independence across entries and the posterior formula, these steps
+supply exactly the joint history law on the matching event, including
+adaptive continuations. The loss is bounded by $2M+\beta\log2$.
+The simulated risk is therefore at most the finite learner's worst
+risk plus a uniform $o(1)$. Taking the infimum gives
+\begin{equation}\label{eq:liminf}
+ V_{r,c,B}\le\liminf_{N\to\infty} R_N(B).
+\end{equation}
+
+\subsection{Replacing displayed moments by estimates}\label{sec:frozen}
+
+For the reverse comparison we must approximate a decision rule that
+sees exact moments, using a log that provides only estimates. Directly
+substituting estimates into a discontinuous rule need not work. We
+first replace that rule by a choice among finitely many rules, each
+valid throughout a neighborhood of moment vectors.
+
+There is no need to open a prompt with empty prefix. Privately select
+the prefix $1$ with probability $m_1$ and $0$ otherwise, withholding
+the chosen prefix from the simulated rule. Since
+$m_1\nu_1+(1-m_1)\nu_0=\nu$, this gives the correct law for the
+entire future of that prompt if its identity is retained. A one-bit
+prefix is allowed because $r\ge2$.
+
+Set
+\[
+ \theta=(m_1,\ldots,m_{r+B},u_\nu),\qquad
+ x(\theta)=(m_1,\ldots,m_{r-1}).
+\]
+The set $\Theta$ of possible $\theta$ is compact. In dimension
+$D_0=r+B+1$ consider a finite convex combination of points on the
+curve $(p,p^2,\ldots,p^{r+B},g(p))$. If there are more than $D_0+1$
+positive weights, the points augmented by a coordinate $1$ are
+linearly dependent. Move the weights along this dependence until one
+becomes zero, preserving nonnegativity, mass and barycenter. Iterating
+reduces the combination to $D_0+1$ points. These shorter combinations
+form a compact set, the continuous image of a simplex times
+$I^{D_0+1}$. Approximating integrals by finite sums proves the claim.
+Every prompt history has length at most $r+B$, and its probability
+or conditional continuation probability uses only the indicated
+moments. The target is also preserved. This proves the atom bound.
+
+Fix a rule that ignores the displayed moments, using only words,
+past actions and private randomness. Its risk is continuous on
+$\Theta$. With $Z$ bounded there are finitely many word and query
+histories after numbering openings in order. Their environmental
+probabilities are products of polynomial integrals and ratios of
+such integrals, with denominators at least $a^{r+B}$. At a fixed
+history the rule is independent of $\theta$, and the terminal loss
+is uniformly continuous in $u_\nu$ even for randomized actions.
+Integration over the private seed preserves continuity. Removing
+the cutoff on $Z$ costs a uniformly vanishing Poisson tail.
+
+Take a rule within $\epsilon$ of $V_{r,c,B}$, using the singleton
+simulation to eliminate empty-prefix requests. Freeze its displayed
+moment input at $x_0\in x(\Theta)$, including any use of $m_1$ in
+that simulation. Its risk is at most $V_{r,c,B}+\epsilon$ on the
+entire set $x(\theta)=x_0$. By continuity and compactness there
+exists $\delta_{x_0}>0$ such that the risk is at most
+$V_{r,c,B}+2\epsilon$ for all $\theta$ with
+$\norm{x(\theta)-x_0}<\delta_{x_0}$. Otherwise a violating sequence
+would have a subsequence converging to the specified set.
+
+Cover $x(\Theta)$ by finitely many balls centered at $x_i$ of radii
+$\delta_i/3$ and keep their respective frozen rules. Given an
+independent pilot $\widehat x$, select the first center within
+$2\delta_i/3$ of it, with arbitrary fallback. Whenever
+$\norm{\widehat x-x(\theta)}<\min_i\delta_i/3$ a selection exists and
+the true moments lie in its full ball. Independence ensures that
+selecting a rule in this way preserves its risk bound on the
+subsequent experiment.
+
+\subsection{Supplying the limiting observations from logged prompts}
+
+Fix an arbitrary deterministic table. Take its empirical law
+$\nu=N^{-1}\sum_i\delta_{p_i}$, so $u_\nu=\mu$ exactly. Put
+$s_N=\lfloor N^{1/(3r)}\rfloor$. With probability tending to one,
+each multiplicity $l=1,\ldots,r-1$ has at least $2s_N$ prompts by
+Section~\ref{sec:count}. Select two disjoint uniform ordered lists of
+$s_N$ prompts at each such multiplicity, ignoring labels. Retain all
+prompts of multiplicity $r$ in random order.
+
+Conditional only on the occupancy counts, the concatenated list of
+identities is uniform without replacement by symmetry. First work on
+$C_r\le K$. Couple the list to independent uniform draws with
+replacement by using those draws when they are distinct and resampling
+without replacement otherwise. The probability of a discrepancy is
+at most
+\[
+ \binom{2(r-1)s_N+K}{2}\frac1N=o(1)
+\]
+for each fixed $K$. Use common random numbers for the logged labels
+and for a full sequence of $B$ future labels at each selected
+prompt. Coupling the sequences before the learner acts makes the
+bound uniform over all adaptive choices and all tables.
+
+In the independent experiment use the first list of each length $l$
+to estimate $m_l$ by the fraction of all-win words. Each estimate
+has variance at most $1/(4s_N)$. In the second list reserve the
+first $B$ occurrences of each word of length $l$. Every word has
+probability at least $a^l$, so a shortage has probability $o(1)$
+uniformly, by the variance bound $s_N$ on each count and a finite
+union bound. Conditional on the second-list words, the reserved
+values are independent and have their respective laws $\nu_y$,
+because the selection used only the words. Each opening takes a
+distinct reserve with the requested prefix and keeps it for every
+later query. These continuations are independent of the pilot and
+of the length-$r$ prompts.
+
+For clarity, in the ideal experiment one may fill any reserve
+shortages with independent draws from the required posterior laws.
+This gives a complete independent supply with the correct conditional
+law for every word list. The actual rule uses a fixed fallback on
+shortage. Couple $C_r$ with $Z$ as in Section~\ref{sec:count}, using
+the same length-$r$ words and future sequences on agreement.
+The independent pilot selects a valid frozen rule with probability
+tending uniformly to one. Its ideal expected loss is at most
+$V_{r,c,B}+2\epsilon+o(1)$. Each shortage, count mismatch or failure
+of the list coupling changes the expected loss by at most its
+probability times the uniform loss bound. The tails above $K$ cost
+$O(\eta/K)$. Taking $N\to\infty$, then $K\to\infty$, then
+$\epsilon\downarrow0$ proves
+$\limsup_N R_{N,0}(B)\le V_{r,c,B}$. Together with
+$R_N(B)\le R_{N,0}(B)$ and \eqref{eq:liminf}, this proves
+Theorem~\ref{th:limit}.
+
+\section{Beyond the sparse log envelope}\label{sec:consistency}
+
+The exponent in the log size specifies which collision counts remain
+bounded. For unrestricted access, one can remove that assumption and
+give an exact test for consistency.
+
+\begin{criterion}
+Fix $a,\beta$ and let $N\to\infty$ with arbitrary sequences
+$n=n_N$ and $B=B_N$. Then
+\begin{equation}\label{eq:criterion}
+ R_N(B)\longrightarrow0
+ \quad\Longleftrightarrow\quad
+ B+\frac{n^k}{N^{k-1}}\longrightarrow\infty
+ \quad\text{for every fixed integer } k\ge1.
+\end{equation}
+\end{criterion}
+
+\begin{proof}
+Failure for one $k$ gives a subsequence with bounded $B$ and
+$n\le C N^{1-1/k}$. Apply Theorem~\ref{th:rate} with order
+$\max(2,k)$ to get a positive lower bound. Conversely, along any
+subsequence on which the risk is bounded away from zero,
+\eqref{eq:upper} forces bounded $B$, since that estimator ignores
+the log. Under the right side of \eqref{eq:criterion}, all fixed-order
+collision scales $n^k/N^{k-1}$ then diverge on this subsequence.
+For any fixed truncation of \eqref{eq:series} estimate the means of
+$p^k$ and $(1-p)^k$ by \eqref{eq:statistic} on the full log with
+$z=0$ and labels $Y$ and $1-Y$, respectively. The first inequality
+of \eqref{eq:variance} gives variance at most
+$C_k\sum_{l=1}^k N^{l-1}/n^l=o(1)$ for each term. The uniform
+series tail can be made arbitrarily small by increasing the fixed
+truncation. This contradicts the assumed positive bound.
+\end{proof}
+
+For instance, $n=\lfloor N/\log N\rfloor$ permits offline consistency,
+since $n^k/N^{k-1}\sim N/(\log N)^k$ for each fixed $k$. This example
+also explains why a fixed $r$ matters in the sparse regime.
+
+\paragraph{Bounds on gaps and knowledge of scale.}
+Without a uniform bound on the gaps, consider the two tables of
+reward differences $(3t,-t)$ and $(t,-3t)$ for $N=2$. Their target
+means are $t$ and $-t$. Use common uniform noise and a common seed.
+Until the first disagreement, the chance of a discrepancy at each
+label is at most $e^{-t}$. Consequently the average sign error of the
+test $\widehat q\ge1/2$ is at least $(1-(n+B)e^{-t})/2$. On an
+error the correct pure action improves the objective by at least
+$t/2-\beta\log2$. Letting $t$ grow gives infinite worst-case regret
+at any finite budget. If the scale of the link is unknown, gaps
+$(1,1)$ at scale one and $(2,2)$ at scale two give identical
+observations but different shared optima at fixed $\beta$. The
+misspecification studied here concerns the policy restriction under
+a known comparison model.
+
+\paragraph{Finite verification.}
+The accompanying \href{https://github.com/zxcipo753/adaptive-prompt-labels-dpo-misspecification}{verification program}
+checks the five-table example, posterior calculations, adaptive tests,
+finite sampling identities and collision estimates with rational
+arithmetic. It checks $1{,}875$ schedules over $125$ budgets through
+$10^{12}$, three probability bounds $a\in\{7/16,9/25,19/100\}$
+and frame sizes $1$, $2$, $3$, $7$ and $23$.
+The decision trees maximize total variation between specified
+alternatives. The uniform regret bounds and the limiting experiment
+are proved analytically.
+
+\section*{Author contributions and use of AI}
+\begingroup
+\hyphenpenalty=10000
+Peiwei Wu and Qian Peng conceived the research program, shaped the mathematical framework and proof strategy, reviewed and revised the manuscript, and take responsibility for the content of the paper. AI assistants (Antigravity and Codex) contributed to proof exploration, verification scripting, and manuscript drafting.
+\par\endgroup
+\begingroup
+\small
+\begin{thebibliography}{9}
+\setlength{\itemsep}{4pt}
+
+\bibitem{chayti}
+Chayti, El Bakkali, and Saadi.
+\href{https://arxiv.org/abs/2602.05622}{arXiv:2602.05622} (2026),
+Definition~3.5 and Theorem~3.6.
+
+\bibitem{gopalan}
+Gopalan, Ray Chowdhury, and Banerjee.
+\href{https://arxiv.org/abs/2510.20413}{Why DPO is a misspecified
+estimator and how to fix it}. \arxiv{2510.20413} (2025).
+
+\bibitem{lee}
+J.~C.~H. Lee and P.~Valiant.
+\href{https://arxiv.org/abs/1904.09228}{Uncertainty about uncertainty:
+Optimal adaptive algorithms for estimating mixtures of unknown coins}.
+\arxiv{1904.09228} (2019).
+
+\bibitem{nika}
+A.~Nika et al.
+\href{https://proceedings.mlr.press/v235/nika24a.html}{Reward model
+learning vs.\ direct policy optimization: A comparative analysis of
+learning from human preferences}.
+In \emph{Proceedings of the 41st International Conference on Machine Learning},
+PMLR \textbf{235} (2024), 38145--38186.
+
+\bibitem{dpo}
+R.~Rafailov, A.~Sharma, E.~Mitchell, C.~D. Manning, S.~Ermon, and C.~Finn.
+\href{https://papers.nips.cc/paper_files/paper/2023/hash/a85b405ed65c6477a4fe8302b5e06ce7-Abstract-Conference.html}{Direct preference optimization: Your language model is secretly a reward model}.
+\emph{Advances in Neural Information Processing Systems} \textbf{36}
+(2023), 53728--53741.
+
+\bibitem{tian}
+K.~Tian, W.~Kong, and G.~Valiant.
+\href{https://papers.nips.cc/paper_files/paper/2017/hash/bc4e356fee1972242c8f7eabf4dff517-Abstract.html}{Learning populations of parameters}.
+\emph{Advances in Neural Information Processing Systems} \textbf{30} (2017).
+
+\bibitem{inverse}
+B.~van Opheusden, L.~Acerbi, and W.~J. Ma.
+\href{https://doi.org/10.1371/journal.pcbi.1008483}{Unbiased and efficient log-likelihood estimation with inverse binomial sampling}.
+\emph{PLOS Computational Biology} \textbf{16} (2020), no.~12, e1008483.
+
+\bibitem{wood}
+G.~R. Wood.
+\href{https://doi.org/10.1214/aos/1017939148}{Binomial mixtures: Geometric estimation of the mixing distribution}.
+\emph{Annals of Statistics} \textbf{27} (1999), no.~5, 1706--1721.
+
+\bibitem{wu}
+Y.~Wu and P.~Yang.
+\href{https://arxiv.org/abs/1407.0381}{Minimax rates of entropy estimation
+on large alphabets via best polynomial approximation}.
+\emph{IEEE Transactions on Information Theory} \textbf{62} (2016),
+no.~6, 3702--3720.
+
+\end{thebibliography}
+\endgroup
+\end{document}
+
