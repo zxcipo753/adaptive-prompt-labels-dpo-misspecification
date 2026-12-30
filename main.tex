@@ -8,6 +8,7 @@
   pdfsubject={Minimax regret with a sparse comparison log and adaptive follow-up queries}
 }
 \newtheorem{theorem}{Theorem}
+\newtheorem{lemma}{Lemma}
 \newtheorem*{criterion}{Consistency criterion}
 \newcommand{\E}{\mathbb E}
 \newcommand{\Prob}{\mathbb P}
@@ -35,19 +36,26 @@
 \maketitle
 
 \begin{abstract}
-With a policy shared across prompts, unweighted direct preference optimization
-(DPO) pools win probabilities. The best shared policy for
-KL-regularized reward depends on the mean log odds. We study how many
-fresh comparisons recover this second quantity. For a bounded binary
-Bradley--Terry table on $N$ prompts, a uniform log of size
-$n\le cN^{1-1/r}$ leaves minimax regret bounded away from zero for fixed $c>0$ and $r\ge2$.
-With a hard budget of $B$ adaptive queries, the regret is of order
-$(1+B)^{-1}$ if every prompt is available. Restriction to logged prompts
-adds a term of order $(1+n)^{-1}$ for $N\ge2$. A schedule chosen before
-seeing the labels attains the unrestricted rate with optimal maximum
-depth of order $\log(1+B)+B/N$. We also determine the rate as prompt
-heterogeneity vanishes and characterize the fixed-budget limit by a
-Poisson experiment.
+For $N$ binary Bradley--Terry prompts with win probabilities in
+$[a,1-a]$, a budget of $B$ adaptive comparisons at arbitrary prompts
+after a uniform log of $n\le cN^{1-1/r}$ labels gives minimax expected
+regret $\Theta((1+B)^{-1})$ to the best shared policy for KL-regularized
+reward. The log records identities and samples with replacement.
+We use a known unit comparison scale and a uniform reference, with
+fixed $0<a<1/2$, $c>0$, integer $r\ge2$ and penalty weight $\beta>0$. Unweighted direct preference optimization (DPO) pools win
+probabilities, whereas the shared optimum depends on mean log odds.
+A schedule chosen before seeing labels attains the rate under a hard
+budget with optimal maximum additional depth of order
+$\log(1+B)+B/N$ as $B$ grows. With logged prompts alone the rate is
+$\Theta((1+B)^{-1}+(1+n)^{-1})$ for $N\ge2$.
+At $n=\lfloor cN^{1-1/r}\rfloor$, a Poisson decision problem approximates
+both risks within $O(N^{-1/(2r)}\sqrt{\log N})$ as $N\to\infty$,
+uniformly in $B$.
+Outside this sparse regime, for $n\ge1$ and $1+B<N$ define $t>n/N$
+by $t\log(tN/n)=\log(N/(1+B))$.
+When $t$ and $\log(tN/n)$ diverge, both risks are
+$(1+B)^{-1}\chi^{2t+o(t)}$, where
+$\chi=(\sqrt{1-a}-\sqrt a)/(\sqrt{1-a}+\sqrt a)$.
 \end{abstract}
 
 \section{Introduction}
@@ -55,13 +63,13 @@ Poisson experiment.
 An annotator has compared the same two actions on several thousand
 prompts. Most prompts appeared once and a few appeared twice. Should
 the next round sample more prompts uniformly, repeat selected
-comparisons, or concentrate on prompts where the first action lost?
+comparisons, or concentrate on prompts where action~1 lost?
 
 The answer depends on the policy that will use the labels. Consider three
 equally common prompts with win probabilities $1/4,5/8,5/8$. A pooled
-sample gives each action half the wins in expectation. Yet the product
+sample gives action~1 half the wins in expectation. Yet the product
 of the three odds is $25/27$. Under the Bradley--Terry model the rewards
-therefore favor the second action on average. A policy constrained to use
+therefore favor action~0 on average. A policy constrained to use
 the same action distribution everywhere must distinguish these two
 averages. Repetition makes this possible because the chance of $k$
 consecutive wins on a randomly selected prompt is the mean of the
@@ -83,37 +91,119 @@ achieves the optimal order. Section~\ref{sec:revisit} shows how a loss
 can nevertheless change the best choice of a single revisit in a
 finite testing problem.
 
+\paragraph{Why the log and follow-ups differ.}
+A log with $n\le cN^{1-1/r}$ uniform draws contains only a bounded
+expected number of prompts seen at least $r$ times.
+We construct two distributions of tables that agree on every shorter
+word. Even a prompt selected because of its particular word has a
+controlled posterior likelihood ratio. Charging for the first
+disclosure of each hidden probability then bounds the information
+available to any adaptive rule. In the other direction, the log odds
+admit a series in the probabilities of unanimous words. Allocating
+fewer blocks to longer words controls the variance, and balancing
+their lengths over prompts controls the depth.
+
+Two refinements use more of the log. For a narrow range of win
+probabilities we estimate low powers from repeated identities in
+the log and spend fresh labels on the Taylor remainder. At the
+threshold $n=\lfloor cN^{1-1/r}\rfloor$, short words also supply
+prompts with specified histories. To use a decision rule designed
+for exact moments, we move the estimated moments slightly toward
+the interior of their feasible set. This lets us compare the
+entire adaptive history under two nearby populations without
+assuming that the rule is continuous.
+
+Beyond this threshold the number of estimable moments can grow.
+A polynomial in the win probability captures the part of the log odds
+that the log can estimate. Repeated comparisons estimate the much
+smaller remainder. The cost of estimating each extra degree grows
+quickly, so one must track both the coefficients of the polynomial
+and the overlap of repeated observations. The resulting gain from
+the log multiplies the gain from the follow-ups.
+
 \subsection{Related work}
 
+The closest comparison is ranking under heterogeneous preferences.
+For two models and one task, Aiyer and Shao~\cite[Definition~2.1,
+Theorems~3.4 and~3.6]{aiyer} rank by the sign of the same mean log
+odds up to a known scale. For utility margin $\epsilon$ and fixed
+failure probability $0<\delta<1/2$, the optimal cap on repetitions
+per sampled context is $\Theta(\log(1/\epsilon))$. Their truncated random series uses $O(\epsilon^{-2})$
+comparisons in expectation for two models, with an extra logarithm
+in the stated worst-case total \cite[Corollary~3.5]{aiyer}.
+Their lower bound already uses moment matching on a finite population,
+making the sampled identities distinct with high probability by taking
+the population large. Here the log size and population are specified
+together. Identities can recur, and the learner can use every outcome
+to choose the next identity. We measure expected policy regret without
+a margin assumption, with a hard total budget and depth accumulated
+over all follow-ups at each identity.
+
+Shirali et al.~\cite[Sections~3--5]{shirali} study a common policy
+across user types. They distinguish average reward from pooled
+preference, show an obstruction with anonymous labels and use paired
+labels for a first-order correction. The two actions in our model
+can likewise be viewed as a single pair judged by different types.
+Our log records the type of each comparison, and fresh labels can be
+requested at selected types.
+
 Rafailov et al.~\cite[Theorem~1]{dpo} express a reward in terms of a
-policy and a reference distribution. A given policy class may omit the
-representing policy. Gopalan, Ray Chowdhury and Banerjee
-\cite[Propositions~1 and~3]{gopalan} describe the preference projection
-induced by DPO and exhibit a reversal under misspecification.
-Nika et al.~\cite[Theorem~6.2]{nika} study approximation and coverage
-in a loglinear model. Here even a one-dimensional policy class leaves
-$N$ unknown reward differences. We ask how the allocation of
-comparisons affects regret to the best policy in that class.
+policy and a reference distribution. The representing policy may lie
+outside the class used for fitting. Gopalan, Ray Chowdhury and Banerjee
+\cite[Propositions~1 and~3]{gopalan} give the weighted preference
+projection and a three-response example of reversal. Our pooled
+population fit is the binary shared-policy specialization of this
+projection. Nika et al.~\cite[Section~6 and Theorem~6.2]{nika} study
+reward approximation for loglinear policies under feature conditions,
+with a regularized optimum assumed representable in Section~6.
+Wills et al.~\cite[Theorems~7 and~9]{wills} separate failure of the
+Bradley--Terry representation from score approximation in logistic
+risk. Here the comparison model is exact at each prompt. The policy
+restriction couples $N$ unrelated reward differences, and our loss
+compares with the best policy subject to that restriction.
 
-The statistical issue is familiar from binomial mixtures. The law of
-a word of length $k$ depends on the mixing distribution only through
-its first $k$ moments \cite{tian,wood}. Matching moments while separating a functional
-also underlies lower bounds based on polynomial approximation
-\cite{wu}. Lee and Valiant~\cite[Theorems~1 and~3]{lee} study adaptive
-sampling for the fraction of positive coins in a separated population.
-Our functional is smooth, and a passive log supplies a random number
-of previous trials at each member of a finite population. The few
-prompts observed many times determine which moments the log can
-resolve.
+ActiveDPO \cite[Proposition~1]{lin} uses uncertainty in neural
+reward differences to select comparisons. Han, Goyal and Ma
+\cite[Theorems~3 and~4]{han} relate policy loss to a design information
+matrix for independent pairs under realizability and coverage, with
+a smooth prior in the lower bound. In our model the same pair is
+available at every prompt. The allocation decision is which prompts
+to revisit, and the converse allows selection after every label.
 
-Repeated Bernoulli trials can estimate logarithms by inverse binomial
-sampling \cite{inverse}. Chayti, El Bakkali and Saadi
-\cite[Definition~3.5 and Theorem~3.6]{chayti} use the same harmonically
-weighted all-win and all-loss products that we use below, with a random
-stopping time. We allocate deterministic numbers of blocks at each
-length to satisfy a hard budget on every realization. We prove matching
-bounds on how often a single prompt must be queried, and quantify the
-effect of allowing only a limited number of new prompts.
+A word of length $k$ in a binomial mixture has probability determined
+by the first $k$ moments \cite{tian,wood}. Matching moments while separating a
+functional is a standard route to minimax lower bounds \cite{wu}.
+Lee and Valiant~\cite[Theorems~1--3]{lee} study adaptive sampling of
+coins to estimate the fraction on one side of a gap. Here the functional
+is smooth, and a passive log supplies random initial trial counts
+at the members of a finite population. For a different functional,
+Ali~\cite[Theorem~3.1]{ali} obtains a sharp logarithmic exponent by
+factorial moments and polynomial approximation in a bivariate Poisson
+mixture with varying intensity. For intensities in $[a,1-a]$ the
+coefficient of $\log N/\log\log N$ in the negative log risk there
+equals $2\log(1/\chi)$, as in Theorem~\ref{th:growing} at $n=N$,
+$B=0$. Ali estimates mean latent composition from independent count
+pairs. Here we estimate mean log odds on a fixed table and balance
+the collision order in a fixed-size log against an adaptive budget.
+
+The estimation problem also arises in nested simulation. For a
+uniform prompt $I_0$ and its label $Y$, our target is the nested expectation
+$\E g(\E[Y\mid I_0])$. Extending $g$ smoothly outside the allowed
+interval with bounded second derivative puts this example within
+the finite-variance, finite-expected-cost setting of
+Syed and Wang~\cite[Theorem~2.1]{syed}. Inverse binomial sampling
+estimates log probabilities \cite{inverse} and log odds
+\cite[Theorem~3]{mendo}. For the logistic link, Chayti, El Bakkali
+and Saadi~\cite[Definition~3.5 and Theorem~3.6]{chayti} use the same
+harmonically weighted unanimous words as in Section~\ref{sec:blocks},
+stopping at the first change of outcome.
+
+Their Remark~A.1 and Appendix~A.3 also give an independent geometric
+truncation. With a short load calculation, it yields the unrestricted
+upper orders for both regret and depth, as we show in
+Section~\ref{sec:blocks}. Our balanced design avoids rejecting
+schedules. The main issue is proving necessity in the presence of
+the log, including the cost of limited access.
 
 \section{Policy regret and prompt access}\label{sec:setup}
 
@@ -125,11 +215,11 @@ Fix $0<a<1/2$, $\beta>0$, $c>0$ and an integer $r\ge2$. Put
  \sigma(t)=\frac1{1+e^{-t}} .
 \]
 All logarithms are natural. At prompt $i\in[N]=\{1,\ldots,N\}$ the
-two rewards are $0$ and $g(p_i)$, with $p\in I^N$ an unknown
-deterministic table. The label is one when action~1 wins. Its
+rewards of actions $0$ and $1$ are $0$ and $g(p_i)$, respectively,
+with $p\in I^N$ an unknown deterministic table. The label is one when action~1 wins. Its
 probability is $p_i$, so the comparison link and its scale are known.
-The learner observes labels and prompt identities, with no reward
-observations.
+The learner sees labels and identities only. The bounds apply to this
+comparison model and do not predict the behavior of neural training.
 
 The initial log consists of $n$ independent uniform prompt draws with
 replacement and one label per draw. After seeing the log the learner
@@ -139,7 +229,11 @@ given its prompt and the table. The cap applies to every history,
 including histories on which the learner stops early. The unrestricted
 experiment allows both new and previously observed prompts. A restricted
 experiment allows at most $F$ distinct prompts outside the initial log.
-All counts are nonnegative integers, with $N\ge1$.
+All counts are nonnegative integers, with $N\ge1$. We count only labels.
+Sampling identities, private randomization, real arithmetic and
+optimization over a known policy class are free in this statistical
+experiment. No time, bit complexity or optimization guarantee is
+implicit in the rates.
 
 \paragraph{Comparator.}
 A shared policy plays action~1 with the same probability $q\in[0,1]$
@@ -156,9 +250,9 @@ $A(\mu)$. Substitution gives the unrestricted minimax risk
  R_N(B)=\inf_{\mathcal A}\sup_{p\in I^N}\E_p[J_p(q_*)-J_p(\widehat q)]
        =\inf_{\mathcal A}\sup_{p\in I^N}\E_p[\beta\kl(\widehat q\|q_*)].
 \end{equation}
-The infimum includes every randomized decision rule based on the
-comparisons. We suppress $n$ in the notation. The same identity at
-each individual prompt gives
+The infimum includes every measurable randomized decision rule based
+on the comparisons and their identities. We suppress $n$ in the
+notation. The same identity at each individual prompt gives
 \[
  \frac{\beta}{N}\sum_i\kl\bigl(q\|\sigma(g(p_i)/\beta)\bigr)
    =\frac1N\sum_i A(g(p_i))-J_p(q).
@@ -210,15 +304,20 @@ In particular, for $N\ge2$ and access only to logged prompts,
  R_{N,0}(B)\asymp \frac1{1+B}+\frac1{1+n}
              \asymp\frac1{1+\min(B,n)}.
 \end{equation}
-With unrestricted access the optimal order of depth for attaining
-$O((1+B)^{-1})$ risk is
+Set $K=B$ if $V_F=0$, and otherwise set
+$K=\min\{B,\lfloor 1/V_F\rfloor\}$. For any access limit $F$ the
+optimal order of depth for attaining $O((1+K)^{-1})$ regret is
 \begin{equation}\label{eq:depth}
- \log(1+B)+B/N
+ \log(1+K)+K/N
 \end{equation}
-as $B$ grows, uniformly in $N$. The necessary depth constant may depend
-on the prescribed risk constant.
+as $K$ grows, uniformly in the other counts. The necessary depth
+constant may depend on the prescribed risk constant. An optimal-order schedule
+uses only the log identities and private randomness to choose prompts.
 \end{theorem}
 
+Indeed $(1+K)^{-1}\asymp(1+B)^{-1}+V_F$. Unrestricted access gives
+$K=B$. Under logged-only access with $N\ge2$ and $n,B$ large, one
+can stop increasing depth once $B$ reaches order $n$.
 The first term of \eqref{eq:depth} reflects the need to estimate a
 nonlinear function by sufficiently long strings. The second accounts
 for the finite number of available prompts. We prove
@@ -226,8 +325,9 @@ Theorem~\ref{th:rate} in Section~\ref{sec:budget} and
 Theorem~\ref{th:frame} in Section~\ref{sec:depth}.
 Sections~\ref{sec:width} and~\ref{sec:dimension} vary the heterogeneity
 of the table and the dimension of the policy class, respectively.
-Section~\ref{sec:limit} identifies the limiting risk for fixed $B$
-at $n=\lfloor cN^{1-1/r}\rfloor$.
+Section~\ref{sec:limit} gives a quantitative comparison with a Poisson
+experiment. Section~\ref{sec:consistency} treats arbitrary log sizes and
+identifies a logarithmic risk exponent for growing collision orders.
 
 \subsection{Which average does DPO estimate?}\label{sec:projection}
 
@@ -245,7 +345,7 @@ interval $s(1-s)/\beta\le A''\le1/(4\beta)$. Taylor's formula gives
 One obtains the same bounds for $\beta\kl(q_*\|A'(z))$ by exchanging
 $z$ and $\mu$. For that orientation the derivative in the fitted
 probability has the sign of $q-q_*$, so clipping is again harmless.
-We henceforth bound the mean squared error for $\mu$ and clip gap
+We therefore bound the mean squared error for $\mu$ and clip final gap
 estimates to $[-M,M]$.
 
 The DPO model predicts a win with probability
@@ -276,13 +376,14 @@ Given a gap estimate $z$, distribute total weight $\sigma(z)$ equally
 over observed wins and the remaining weight over losses. When both
 occur, the fitted win probability is $\sigma(z)$, yielding the desired
 policy $A'(z)$. If a fit to observed labels is required, pad unused
-queries to $B$ on accessible prompts and use the constrained fit on
+queries to $B$ whenever there is access and use the constrained fit on
 $[s,1-s]$ if one outcome is missing. Conditional on each past, either
-outcome has probability at least $a$, so the exceptional probability
-is at most $2(1-a)^{n+B}$. The additional risk is
-$O((1+n+B)^{-1})$. Padding least-loaded prompts preserves the depth
-order for unrestricted access. With no data and no accessible prompt
-use $q=1/2$. The estimators below can also output $A'(z)$ directly.
+outcome has probability at least $a$, so for $n+B>0$ and at least one
+accessible prompt the exceptional probability is at most
+$2(1-a)^{n+B}$. The additional risk is $O((1+n+B)^{-1})$ in this case.
+Padding least-loaded prompts preserves the unrestricted depth order.
+If no labels are available after padding, use $q=1/2$. For a separate
+depth cap one can always output $A'(z)$ directly.
 
 \section{A hard budget for fresh comparisons}\label{sec:budget}
 
@@ -352,12 +453,41 @@ as the estimate at $B=0$ proves the upper bound in \eqref{eq:rate} with
        \frac{8\lambda^2}{(1-\lambda)(1-\sqrt\lambda)^2}\right\}.
 \]
 
+\paragraph{Comparison with random truncation.}
+For completeness, the same orders follow by adapting the
+geometric truncation in \cite[Section~3.2]{aiyer} and
+\cite[Appendix~A.3]{chayti}. Draw lengths
+$T$ independently of labels with $\Prob(T\ge k)=\lambda^{k-1}$ for $1-a<\lambda<1$.
+At a uniform prompt read the entire stream of length $T$, weighting
+each unanimous prefix of length $k\le T$ by $1/(k\lambda^{k-1})$ with its sign.
+By \eqref{eq:series} the result is unbiased. The sum of the root
+second moments is bounded by
+$\sum_{k\ge1}\sqrt{2(1-a)^k/\lambda^{k-1}}/k<\infty$.
+
+Preselect $l=\lfloor bB\rfloor$ independent runs for small fixed $b>0$.
+For $\xi>0$ small put $G=\E e^{\xi T}<\infty$. The exponential
+moments at $\xi$ of the total cost and of the load at the prompt
+of a specified run are respectively
+\[
+ G^l,\qquad G\bigl(1+(G-1)/N\bigr)^{l-1}.
+\]
+The second formula conditions on that run's identity. Taking
+$b\log G<\xi/2$, Markov's inequality and a union bound over runs
+give probability $O(1/B)$ that the total exceeds $B$ or a load
+exceeds $C(\log(1+B)+B/N)$ for sufficiently large $C$.
+Reject such schedules before collecting labels and use a fixed
+policy on rejection. On accepted schedules use the clipped average
+gap. Its squared error weighted by acceptance is bounded by the
+unconditional mean squared error $O(1/B)$ of the planned estimator.
+This recovers the unrestricted upper orders for large $B$ by
+\eqref{eq:curvature}.
+
 \subsection{Testing two distributions of tables}\label{sec:testing}
 
 For the converse we construct two random tables whose short strings
-of labels have exactly the same law. Each of the few long strings in
-the log can reveal information about the choice of table. So can a
-follow-up at an adaptively selected prompt. We first record the
+of labels have exactly the same law. Each long string in
+the log can reveal information about the common sign indexing the two
+priors. So can a follow-up at an adaptively selected prompt. We first record the
 testing argument, including the cost of replacing a random table mean
 by its expectation.
 
@@ -539,11 +669,11 @@ $d=0$ gives a finite witness to the uniform offline lower bound.
 
 Equations \eqref{eq:dk} and \eqref{eq:cap} give a lower bound
 $c_1e^{-c_2d}$ with positive constants, using $j\le e^j$. Hence risk
-at most $C/(1+B)$ requires $d\ge c_3\log(1+B)-c_4$. Furthermore at
+at most $C/(1+K)$ requires $d\ge c_3\log(1+K)-c_4$. Furthermore at
 most $Nd$ labels can be used. Applying \eqref{eq:hom} with this
-budget gives $d\ge(\ell_-P_*/C)(1+B)/N-c-1$. The larger of these two
-requirements and the load bound in Section~\ref{sec:blocks} prove
-\eqref{eq:depth}.
+budget gives $d\ge(\ell_-P_*/C)(1+K)/N-c-1$. Both lower bounds allow
+unrestricted access, so together they give the necessity in
+\eqref{eq:depth} for every $F$.
 
 \paragraph{Five tables on four prompts.}
 Take $N=4,n=2,a=1/4,\beta=1$ and fix $p_1=1/4$, $p_2=3/4$.
@@ -599,19 +729,35 @@ To prove \eqref{eq:frame}, augment the logged set by a uniform subset
 of unseen prompts to form a sampling frame $S$ of size $m$. Choosing
 the frame privately is allowed even if $F>B$, since only actual
 queries count against either budget. Conditional on $m$ the frame is
-uniform by permutation symmetry. When $m>0$, use the block estimator
-on $S$, ignoring logged labels. Given $S$, the squared error for its
-mean log odds is $O((1+B)^{-1})$. For any fixed list $u_i$ of range
-at most $b$, the permutation covariance calculation yields, for $N>1$,
+uniform by permutation symmetry.
+
+\paragraph{Balancing on a random frame.}
+For $m>0$ run the balanced design on $S$ with budget
+\[
+ B_m=\min\{K,\lceil m(1+K/N)\rceil\}.
+\]
+This extra truncation keeps the depth bound valid even for an
+atypically small frame. Indeed $B_m/m\le 2+K/N$, so
+Section~\ref{sec:blocks} gives the required depth on every path.
+Conditional on $S$ the mean squared error for its average gap is
+$O((1+B_m)^{-1})$. If $m\ge N/2$ then $B_m\ge K/2$. Otherwise
+$B_m\ge\min(K,m)$ and $1/(1+m)\le2v(m)$. Thus in both cases this
+error is $O((1+K)^{-1}+v(m))$.
+
+For any fixed list $u_i$ of range at most $b$, the permutation
+covariance calculation yields, for $m\ge1$ and $N>1$,
 \begin{equation}\label{eq:samp}
  \E[(\bar u_S-\bar u)^2\mid m]
  =\frac{N-m}{m(N-1)}\frac1N\sum_i(u_i-\bar u)^2
- \le 4b^2v(m).
+ \le b^2 v(m).
 \end{equation}
+Here the population variance is at most $b^2/4$ by centering at
+the midrange, and $N(m+1)\le4m(N-1)$ for $N\ge2$.
 For $m=N=1$ this error is zero. When $m=0$ use the zero gap estimate
 and recall $v(0)=1$. Adding the two errors in mean square proves the
-upper bound.
+upper bounds in \eqref{eq:frame} and \eqref{eq:depth}.
 
+\paragraph{An oracle for the accessible prompts.}
 For the lower bound grant the learner the exact values of all logged
 prompts and enough additional exact values to reach $m$ distinct
 prompts, for free. The additional choices can be sequential. This
@@ -699,10 +845,10 @@ $4h$. If no prompt can be accessed, the first bound with effective
 budget zero and a constant estimate suffice. Otherwise $m\ge1$.
 For unrestricted access take $F=N$.
 
-First let $0<h\le h_0=\min\{(1/2-a)/2,a/16\}$. Fix $2\le k\le r$
-and use \eqref{eq:family} with the same $x$ as in
-Section~\ref{sec:expose}, $u=h$ and $t\le1/2$. The half-distance of
-the target means is $tD_k(x,h)\gtrsim th^k$ by \eqref{eq:dk}.
+For $h>0$ and $2\le k\le r$, use \eqref{eq:family} with the same
+$x$ as in Section~\ref{sec:expose}, $u=h/4$ and $t\le1/2$.
+This fits in $I$ for the entire range $h\le1-2a$. The half-distance
+of the target means is $tD_k(x,h/4)\gtrsim th^k$ by \eqref{eq:dk}.
 The target variance is at most $L^2h^2/N$. Revealing the latent
 probabilities as in \eqref{eq:transcript} would discard the small
 width factor in the information per label. We calculate the
@@ -756,17 +902,13 @@ By \eqref{eq:test},
 For $B\le N$, $1/N\le(c+2)T$, so \eqref{eq:hom} bounds the
 subtraction by a constant times $\err$. For $B>N$,
 $W_k\le h^{2k-2}/B\le1/B\le(c+2)T$. Taking the maximum establishes
-the small-width lower bound.
-
-When $h\ge h_0$, the subclass of width $h_0$ already gives order
-$(1+B)^{-1}$ from $k=r$, since $Q_r\le c^r$. In this range
-$W_r\gtrsim(1+B)^{-1}$, each $W_k\le2/(1+B)$ and $h^2V_F\asymp V_F$.
-Theorem~\ref{th:frame} gives the matching upper bound.
+the lower bound for all widths.
 
 \subsection{Choosing which terms to estimate from the log}
 
-It remains to construct the estimator for $0<h\le h_0$. For $B\ge n$
-apply the block estimator on the frame $S$ and use \eqref{eq:samp}
+For the upper bound let $h>0$. If $B\ge n$,
+use the full budget $B$ in the block estimator on $S$, without the
+depth truncation $B_m$. Apply \eqref{eq:samp}
 with gap range at most $Lh$. The resulting squared error is
 $O((1+B)^{-1}+h^2V_F)$ and $(1+B)^{-1}\le2T$. If $B<n<4r$ a
 constant estimate suffices up to a constant times $T$. Hence take
@@ -784,14 +926,14 @@ absolute error at most $L(3h+|z-\bar p|)\le4L|z-\bar p|$. Hence the
 contribution of $G^c$ to squared error is $O(1/n)=O(T)$ even if $G$
 is unlikely.
 
-On $G$ the expansion about $z$ converges absolutely for each $p_i$,
-with coefficients
+For $j\ge2$ let $P_{j-1,z}$ denote the Taylor polynomial of $g$
+about $z$ through degree $j-1$. Its nonconstant terms are
+$\alpha_k(z)(p-z)^k$ with
 \begin{equation}\label{eq:taylor}
- g(p)=g(z)+\sum_{k\ge1}\alpha_k(z)(p-z)^k,\qquad
  \alpha_k(z)=\frac{(-1)^{k-1}z^{-k}+(1-z)^{-k}}{k}.
 \end{equation}
-Indeed $2h<a$ and the two logarithmic series give
-$|\alpha_k(z)|\le2/(ka^k)$. Let $j$ be the first $k\in\{2,\ldots,r\}$
+Only finitely many derivatives on $I$ will be needed.
+Let $j$ be the first $k\in\{2,\ldots,r\}$
 with $Q_kh^{2k}\le1+Bh^2$, or $r$ if none exists. Then
 \begin{equation}\label{eq:cutoff}
  \frac1{Q_k}\le2W_k\quad(2\le k<j),\qquad
@@ -800,7 +942,7 @@ with $Q_kh^{2k}\le1+Bh^2$, or $r$ if none exists. Then
 For the second inequality a crossing gives the factor two, and the
 fallback uses $Q_r\le c^r$. Thus the log can estimate terms of degree
 below $j$ to the required precision. We use fresh comparisons for the
-remaining series.
+Taylor remainder.
 
 \paragraph{Low orders from collisions.}
 Use the remaining $n'\ge n/2$ independent log pairs $(I_b,Y_b)$ to
@@ -823,71 +965,93 @@ at most $\binom{k}{l}(k/(n'-k+1))^l$, by a union bound. Hence
  \Var(U_k\mid z)\le C_r\sum_{l=1}^k\frac{N^{l-1}}{n^l}
              \le C_{r,c}/Q_k .
 \end{equation}
-Only the last inequality needs $n/N\le c$. Let $P_{j-1,z}$ be the
-Taylor polynomial through degree $j-1$. By \eqref{eq:cutoff} and
+Only the last inequality needs $n/N\le c$. By \eqref{eq:cutoff} and
 $1/Q_1=1/n$, the estimate $g(z)+\sum_{k=1}^{j-1}\alpha_k(z)U_k$
 has squared error $O(T+W)$ for the population mean of $P_{j-1,z}$.
 Here conditioning is on the pilot alone, leaving the unused part of
-the log independent.
+the log independent. One need not enumerate subsets in
+\eqref{eq:statistic}. For each observed identity $i$ maintain the
+coefficients below degree $j$ in
+$\prod_{b:I_b=i}(1+t(Y_b-z))$. Summing the degree-$k$ coefficients
+over $i$ gives the unnormalized sum. Updating in descending degree
+takes $O(j)$ arithmetic operations per label once indexed by identity.
 
-\subsection{Estimating the remainder by repeated batches}
+\subsection{Estimating a smooth remainder}\label{sec:residual}
 
-A single centered label still has variance of constant order at small
-$h$. Averaging about $h^{-2}$ labels reduces the noise to the scale
-of the deviations $p_i-z$. Products of independent such averages can
-then estimate the Taylor remainder without losing its small scale.
+The next lemma separates the cost of estimating a small function
+from the cost of resolving its variation. We use the antithetic
+construction for nested expectations \cite[Section~3]{giles}, with
+a deterministic allocation across batch sizes. We will use it again
+with a growing polynomial degree in Section~\ref{sec:growing}.
 
-Form $S$ as in Section~\ref{sec:coverage}. Given the full log and the
-frame, put $l_0=\lceil h^{-2}\rceil$, $H_0=\lfloor B/l_0\rfloor$,
-and for $k\ge j$ use
+\begin{lemma}[Batch differences]\label{lem:residual}
+Let a random prompt drawn from a fixed sampling distribution have
+probability $p$ in a closed interval $J\subseteq I$. For $0<w\le1$ and
+$A_0>0$, suppose a twice continuously differentiable function $f$
+satisfies on $J$
 \[
- w_k'=\frac{2^{-(k-j+1)}}{k},\qquad d_k=\lfloor H_0w_k'\rfloor
+  |f|\le A_0,\qquad |f'|\le A_0/w,\qquad |f''|\le A_0/w^2.
 \]
-independent blocks. Each block chooses one uniform prompt in $S$,
-takes $k$ independent batches of $l_0$ labels there and contributes
-$\alpha_k(z)\prod_{b=1}^k(\overline Y_b-z)$, with $\overline Y_b$
-the batch means. Sum the block averages over all levels with $d_k>0$.
-The total cost is at most $l_0H_0\le B$.
+A label-independent design of cost at most $B$ estimates $\E f(p)$
+with mean squared error at most $C A_0^2/(1+Bw^2)$ for a universal $C$.
+\end{lemma}
 
-Each block has mean equal to its Taylor term averaged over $S$. On
-$G$, given the selected prompt $i$, each batch factor has second
-moment
+\begin{proof}
+Extend $f$ by tangent lines beyond $J$, so its derivative remains
+bounded by $A_0/w$ and Lipschitz with constant $A_0/w^2$.
+Write $m_0=\lceil w^{-2}\rceil$. A level-$l$ block draws one prompt
+and averages $m_0 2^l$ fresh labels there. At level zero return
+$\Delta_0=f(\overline Y)$, whose root second moment is at most
+$A_0+A_0/(2w\sqrt{m_0})$. At $l\ge1$ let $U,V$ be the two half
+averages and return
 \[
- (p_i-z)^2+\frac{p_i(1-p_i)}{l_0}
-       \le4h^2+\frac1{4l_0}\le9h^2.
+ \Delta_l=f((U+V)/2)-\tfrac12(f(U)+f(V)).
 \]
-The conditional root second moment of the block is therefore at most
-$2(3h/a)^k/k$. For $H_0\ge1$,
-$\max(1,d_k)\ge H_0w_k'/2\ge(1+H_0)w_k'/4$, and the last bound
-also holds for $H_0=0$. Repeating the calculation of \eqref{eq:upper}
-including omitted levels bounds the conditional root mean squared
-error for the frame average of $g-P_{j-1,z}$ by
-\begin{align*}
- \frac4{\sqrt{1+H_0}}\sum_{k\ge j}
-  (3h/a)^k\frac{2^{(k-j+1)/2}}{\sqrt k}
- &\le\frac{8\sqrt2(3h/a)^j}{\sqrt{j(1+H_0)}}\\
- &\le C_{a,r}\frac{h^j}{\sqrt{1+Bh^2}} .
-\end{align*}
-Indeed the ratio of successive summands is at most
-$3\sqrt2 h/a<1/2$. Also $B<(1+H_0)l_0$ and $l_0h^2\le2$, so
-$1+Bh^2\le3(1+H_0)$. The square is $O(W)$ by \eqref{eq:cutoff}.
+By Taylor's inequality about the midpoint,
+$|\Delta_l|\le A_0(U-V)^2/(8w^2)$. Conditional on the prompt,
+$U-V$ is the average of $m_0 2^{l-1}$ independent centered
+differences bounded by one. In the fourth power only a single
+index or two pairs contribute, giving fourth moment at most
+$3/(m_0 2^{l-1})^2$. Thus $\norm{\Delta_l}_2\le C A_0 2^{-l}$
+at every level. The expectations telescope to $\E f(p)$ by the
+variance bound on label averages and continuity of the extension.
 
-\paragraph{From the frame to the population.}
-The pilot $z$ and the frame $S$ may be dependent. Expanding
-$P_{j-1,z}$ in powers of $p$ gives coefficients uniformly bounded
-over $z\in I$ because $j\le r$. Thus the discrepancy between the
-frame and population averages of the remainder is bounded pathwise by
+Set $H_0=\lfloor B/m_0\rfloor$ and average
+$d_l=\lfloor H_0(3/8)^l/4\rfloor$ independent blocks at each level with
+$d_l>0$, summing these averages. Their cost is bounded by
+$m_0 H_0\sum_{l\ge0}(3/4)^l/4\le B$.
+Since $\max(1,d_l)\ge(1+H_0)(3/8)^l/16$, the triangle inequality
+including omitted levels bounds the root mean squared error by
 \[
- |\overline{g(p)}_S-\overline{g(p)}|
-   +C_{a,r}\sum_{l=1}^{r-1}|\overline{p^l}_S-\overline{p^l}|.
+ \sum_{l\ge0}\frac{C A_0\,2^{-l}}{\sqrt{\max(1,d_l)}}
+ \le\frac{4C A_0}{\sqrt{1+H_0}}\sum_{l\ge0}(2/3)^{l/2}.
 \]
-All lists on the right are fixed and have range $O_{a,r}(h)$.
-Conditioning only on $m$ in \eqref{eq:samp} and squaring the finite
-sum gives $O(h^2V_F)$ in expectation. Add the polynomial and
-remainder estimates and project as above. The three squared error
-bounds on $G$ and the pilot bound on $G^c$ prove
-Theorem~\ref{th:width}. The unrestricted query locations can again
-be chosen without the labels.
+Finally $1+Bw^2\le3(1+H_0)$, even when no level is used.
+\end{proof}
+
+\paragraph{Application to the Taylor remainder.}
+Use $J=I\cap[z-2h,z+2h]$ and $f=g-P_{j-1,z}$.
+Taylor's formula applied also to the first two derivatives gives
+$|f^{(l)}|\le C_{a,r}h^{j-l}$ on $J$ for $l=0,1,2$, using the
+bound on $g''$ directly when $j=l=2$.
+Here $B<n$, so it suffices to revisit the log even under unrestricted
+access. Draw each block's prompt by sampling one of the $n'$ positions
+in the second part of the log uniformly with replacement.
+On $G$, all probabilities are in $J$. Conditional on the log,
+Lemma~\ref{lem:residual} with $w=h$ and $A_0=C_{a,r}h^j$ gives
+squared error $O(h^{2j}/(1+Bh^2))=O(W)$ for the empirical average
+of $f$ over these positions, by \eqref{eq:cutoff}.
+The estimator uses the same rule on all paths without checking $G$.
+
+Conditional on the pilot alone, the second part has independent
+uniform identities. On $G$ its empirical average of $f$ therefore
+has squared error $O(h^{2j}/n')=O(T)$ for the population average.
+There is no need for independence from the polynomial estimator.
+Add the two estimates, use the squared triangle inequality and
+project as above. Together with the bound on $G^c$ this proves
+Theorem~\ref{th:width}. In both experiments the schedule uses only
+identities and private randomness. Pilot labels affect the estimates
+alone.
 
 \section{Contextual policies}\label{sec:dimension}
 
@@ -905,12 +1069,19 @@ queries and outputs in $\mathcal K$, define
        \bigl[q_i g(p_i)-\beta\kl(q_i\|1/2)\bigr].
 \]
 The minimax expected regret to the best member of $\mathcal K$ is at
-most $C d/(d+B)$. For a known partition into $d$ groups whose sizes
-differ by at most one, with one free probability in each group, the
-risk is at least $c' d/(d+B)$ for some $c'>0$.
+most $C d/(d+B)$. For a known partition into $d$ nonempty groups
+of proportions $\pi_i$, with one free probability per group, the risk
+is of order
+\begin{equation}\label{eq:allocation}
+ \Psi_B(\pi)=\min_{\substack{x_i\ge0\\\sum_i x_i\le B}}
+                   \sum_{i=1}^d\frac{\pi_i}{1+x_i}.
+\end{equation}
+In particular, groups whose sizes differ by at most one give order
+$d/(d+B)$. Both upper bounds use schedules independent of the labels.
 \end{theorem}
 
 \begin{proof}
+\emph{Projection onto policy differences.}
 Use $\langle u,v\rangle=N^{-1}\sum_i u_iv_i$ on functions of the
 prompt and let $f_1,\ldots,f_b$ be an orthonormal basis of the span
 of differences of policies in $\mathcal K$, with $b\le d$. If $b=0$
@@ -943,42 +1114,63 @@ at most
 For $B<d$ the range bound $2M+\beta\log2$ suffices. This proves the
 upper bound without any restriction on the maximum basis norm.
 
-For the partition class each group $b$ has weight in
-$[1/(2d),2/d]$. Apply \eqref{eq:curvature} separately in each group.
-Assign independent fair signs to groups and draw independent entries
-within each group from \eqref{eq:family} of order $r$ with its sign,
-as in Section~\ref{sec:expose}. Write $B_b$ for the number of
-follow-ups in group $b$ and $H_b$ for its expected number of frequent
-prompts, so $\sum_bH_b\le H$.
-
-In the test for group $b$, reveal all other signs. Conditional on
-them, comparing the positive sign with the negative one costs at most
-$8t^2(H_b+\E[B_b\mid +,\text{ other signs}])$ in KL by the disclosure
-argument. Observations outside the tested group have the same
-conditional law at a fixed history. Averaging over the other signs
-gives $\E[B_b\mid\text{sign}_b=+]\le2\E B_b$. The mean divergence
-over the $d$ tests is at most $8t^2(H+2B)/d$. Taking
+\emph{Allocation for a partition.}
+Regret now splits into group regrets with weights $\pi_i$.
+Let $x$ minimize \eqref{eq:allocation}, and put $s_i=1+x_i$ and
+$N_i=N\pi_i$. Spending $\lfloor x_i\rfloor$ labels in group $i$
+using Section~\ref{sec:blocks} costs at most $B$ in total and
+gives the upper bound since $1+\lfloor x_i\rfloor\ge s_i/2$.
+That design ignores the log, so it requires no within-group
+sparsity assumption. For $B>0$, moving a small allocation from
+any positive coordinate to any other shows that for some $\lambda_0>0$,
 \[
- t=\frac1{8\sqrt{1+(H+2B)/d}}
+  \pi_i/s_i^2\le\lambda_0
+   \quad\text{with equality if }x_i>0,\qquad
+  \lambda_0 B=\sum_i\pi_i x_i/s_i^2\le\Psi_B(\pi).
 \]
-bounds the mean divergence by $1/8$. By Cauchy--Schwarz the average
-total variation is at most $1/4$, so the average testing error is at
-least $3/8$. The half-separation in each group is $tD_*$, and its
-target variance is at most $2M^2d/N$. Apply the squared error
-argument of \eqref{eq:test} in each group, average over groups and
-use the minimum group weight. For positive constants $c_1,c_2$, this gives the regret lower bound
-\begin{equation}\label{eq:grouptest}
- c_1\frac{d}{d+B}-c_2\frac dN .
-\end{equation}
+Equivalently, $x_i=(\sqrt{\pi_i/\lambda_0}-1)_+$, with the
+threshold chosen to exhaust $B$. For $B=0$ take $\lambda_0=\max_i\pi_i$.
 
-For a second test set the gaps constant within each group at
-independent signs times $v=\min(M,1/4)/\sqrt{1+(n+B)/d}$.
-The per-label bound from \eqref{eq:hom} gives mean divergence at most
-$v^2(n+2B)/(2d)\le1/8$. The factor two again allows the allocation to
-depend on signs through the data. The targets are deterministic given
-the signs, yielding a lower bound $c_3d/(d+n+B)$. If
-$c_2d/N\le c_1d/[2(d+B)]$ use \eqref{eq:grouptest}. Otherwise
-$n\le cN\le(2cc_2/c_1)(d+B)$ and the second bound suffices.
+\emph{A prior fixed before the allocation is observed.}
+Use independent fair signs for all groups. Choose a fixed
+$0<\gamma\le\min(M,1/2)$ with $8\gamma^2(H+5)\le1/8$, and then
+$0<\alpha\le\gamma^2 D_*^2/(16M^2)$. For each group use one of the
+following experiments, independently given the signs.
+\begin{itemize}
+\item If $s_i\le\alpha N_i$, draw its entries independently from
+\eqref{eq:family} as in Section~\ref{sec:expose}, with order $r$
+and $t=\gamma/\sqrt{s_i}$. The half-separation of the two group
+target means is $\delta_i=tD_*$. Their variances are at most
+$M^2/N_i\le\delta_i^2/16$.
+\item If $s_i>\alpha N_i$, make the entire group gap equal to its
+sign times $\delta_i=\gamma/\sqrt{s_i+cN_i}$. Its conditional
+target variance is zero.
+\end{itemize}
+In both cases $\delta_i^2\gtrsim1/s_i$. The choice depends on the
+deterministic optimum in \eqref{eq:allocation}, never on the learner.
+
+Let $b_i$ be the expected number of queries to group $i$ under
+this prior, counting only follow-ups. Then
+\[
+ \sum_{i:b_i>2s_i}\frac{\pi_i}{s_i}
+ \le \frac12\sum_i\frac{\pi_i b_i}{s_i^2}
+ \le \lambda_0 B/2\le\Psi_B(\pi)/2.
+\]
+Thus groups with $b_i\le2s_i$ carry at least half the required lower
+bound. To test such a group's sign, reveal all other signs. At a fixed
+history, observations outside this group have the same conditional
+law under either sign. Its expected query count conditional on the
+positive sign, averaged over all other signs, is at most $2b_i$.
+In the first case the disclosure calculation \eqref{eq:transcript}
+therefore bounds KL by $8\gamma^2(H+2b_i)/s_i\le1/8$. In the second
+case the log contributes $n\pi_i\le cN_i$ labels in expectation,
+so the natural-parameter bound in \eqref{eq:hom} gives KL at most
+$\delta_i^2(cN_i+2b_i)/2\le1/8$.
+Equations \eqref{eq:test} and \eqref{eq:curvature} now give expected
+group regret at least $\ell_-\delta_i^2/8$ before weighting. Summing
+proves the lower bound. Finally, for balanced groups $\pi_i\ge1/(2d)$,
+so Jensen's inequality gives $\Psi_B(\pi)\ge d/[2(d+B)]$, and equal
+allocation gives the reverse bound up to the factor two.
 \end{proof}
 
 Taking $d=N$ yields order $N/(N+B)$ for a separate policy at each
@@ -986,14 +1178,15 @@ prompt. Dimension alone cannot force a positive lower bound for
 every class, since convex sets of fixed dimension can have
 arbitrarily small diameter.
 
-\section{The fixed-budget limit}\label{sec:limit}
+\section{A Poisson approximation to the minimax value}\label{sec:limit}
 
 At $n=\lfloor cN^{1-1/r}\rfloor$ there are many prompts of each
 multiplicity below $r$, only a bounded expected number of multiplicity
 $r$, and typically none of larger multiplicity. Short words teach the
 learner low moments and provide prompts that can be selected for
 continuation. The few words of length $r$ must be retained individually.
-We now identify the minimax value of this limiting experiment.
+We compare minimax values quantitatively. The comparison will be
+relative for a growing range of budgets.
 
 For any probability law $\nu$ on $I$ put $m_j=\int p^j\,d\nu(p)$,
 $m_0=1$ and $u_\nu=\int g\,d\nu$. A word $y$ with $w$ wins and $f$
@@ -1006,7 +1199,8 @@ Every subsequent label at that prompt uses the same hidden probability
 and fresh independent noise. The empty word gives $\nu$ itself.
 
 \begin{theorem}[A Poisson decision problem]\label{th:limit}
-Fix $r\ge2$, $c>0$ and an integer $B\ge0$. For parameter $\nu$,
+For an integer $r\ge2$, $c>0$, an integer $B\ge0$ and parameter
+$\nu$,
 consider the following observations and decisions.
 \begin{enumerate}
 \setlength{\itemsep}{2pt}
@@ -1015,7 +1209,8 @@ $Z\sim\mathrm{Poisson}(\eta)$, $\eta=c^r/r!$, with law independent of
 $\nu$.
 \item Supply $Z$ distinct prompts. Each has an independent hidden
 probability from $\nu$ and an observed ordered word of $r$ labels at
-that probability. Retain the hidden probabilities.
+that probability. The probabilities stay hidden and fixed for
+later queries.
 \item Spend at most $B$ additional labels. At cost one, continue any
 supplied or previously opened prompt, or open a fresh prompt with
 any specified prefix $y$ of length less than $r$ and receive its first
@@ -1024,19 +1219,67 @@ The requested prefix is free.
 \item Output $q\in[0,1]$ and incur loss
 $\loss(q,u_\nu)=A(u_\nu)-q u_\nu+\beta\kl(q\|1/2)$.
 \end{enumerate}
-Let $V_{r,c,B}$ be the infimum over randomized rules of the supremum
-over $\nu$ of expected loss. If $n=\lfloor cN^{1-1/r}\rfloor$, then
+Let $V_{r,c,B}$ be the infimum over measurable randomized rules of the supremum
+over $\nu$ of expected loss. For $n=\lfloor cN^{1-1/r}\rfloor$,
+as $N\to\infty$ uniformly over integer budgets $B\ge0$,
 \begin{equation}\label{eq:limit}
- \lim_{N\to\infty}R_N(B)=\lim_{N\to\infty}R_{N,0}(B)=V_{r,c,B}.
+ \begin{aligned}
+ V_{r,c,B}-O(N^{-1/r}) &\le R_N(B)\le R_{N,0}(B)\\
+ &\le V_{r,c,B}+O\bigl(N^{-1/(2r)}\sqrt{\log N}\bigr).
+ \end{aligned}
 \end{equation}
-Restricting $\nu$ to laws with at most $r+B+2$ atoms leaves this value
-unchanged.
+The same value $V_{r,c,B}$ results if the supremum is restricted to
+laws with at most $\lceil(r+B+2)/2\rceil$ atoms.
 \end{theorem}
 
-By Theorem~\ref{th:rate} this value is positive for every fixed $B$.
-The characterization is variational. In particular,
-\eqref{eq:limit} makes no claim of uniform convergence for growing
-budgets.
+For each fixed $B$, both risks thus converge to $V_{r,c,B}$.
+Theorem~\ref{th:rate} then gives $V_{r,c,B}\asymp(1+B)^{-1}$ with
+constants independent of $B$. In particular both risks are
+$(1+o(1))V_{r,c,B}$ whenever $B=o(N^{1/(2r)}/\sqrt{\log N})$.
+This sufficient range need not be sharp.
+The value is variational, with no requirement that the rule observing
+exact moments be computationally efficient.
+
+\paragraph{Why relative accuracy has a budget restriction.}
+Let $k$ be the largest odd integer below $r$, and fix $b>0$.
+For $B\ge bN^{1-k/r}$ the ratio of the finite risk to $V_{r,c,B}$
+can be arbitrarily large across choices of the fixed interval $I$.
+In particular the obstruction occurs at scale $N^{1/r}$ for even
+$r$ and $N^{2/r}$ for odd $r$. The earliest possible failure
+could occur at smaller budgets.
+
+Write $h=1-2a\in(0,1/2]$. We show that for each fixed $h$ and all
+sufficiently large $N$,
+\[
+ V_{r,c,B}\le C h^{2k+2}/B,\qquad R_N(B)\ge C' h^{2k-2}/B,
+\]
+where $C,C'>0$ depend only on $b,c,r,\beta$. In the Poisson
+problem the mean of the Taylor polynomial of $g$ through degree
+$k$ about $1/2$ is known. The term of degree $k+1$ vanishes by
+symmetry. Since the derivatives through order $k+2$ are bounded on
+$[1/4,3/4]$, Lemma~\ref{lem:residual} applies to the remainder on
+$I$ with $w=h$ and $A_0=C_r h^{k+2}$. Use empty-prefix openings
+and add back the known mean. The resulting regret is at most
+$C h^{2k+4}/(1+Bh^2)$, as required.
+
+In the finite problem first take $B\le n$. Use the family in
+Section~\ref{sec:local-lower} with $x=1/2+h/4$, $u=h/4$ and
+$t=\gamma/(h\sqrt B)$, eventually at most $1/2$. The log bound
+\eqref{eq:logkl} and the follow-up calculation apply also at $k=1$,
+since only the constant coefficient must then cancel. Their constants
+are uniform here as $I\subseteq[1/4,3/4]$. Since
+$Q_k\le c^k N^{1-k/r}\le c^k B/b$, the transcript KL is at most
+$C_{c,r}t^2(Q_k h^{2k}+Bh^2)\le1/8$ for sufficiently small fixed
+$\gamma>0$. For odd $k$, $g^{(k)}$ is bounded below by a positive
+constant throughout $I$. The integral in Section~\ref{sec:matching}
+gives half-separation at least $c_r t h^k$. In \eqref{eq:test} the
+variance $O(h^2/N)$ is negligible for each fixed $h$ since $B\le n=o(N)$.
+The lower curvature bound is uniform in $h$ because $M\le\log 3$.
+For $B>n$ use the constant gaps $\pm1/(2\sqrt{1+n+B})$, admissible
+for sufficiently large $N$. Repeating the test of \eqref{eq:hom}
+with these gaps gives KL at most $1/8$ and squared error at least
+$3/[32(1+n+B)]$. Hence $R_N(B)\ge c_\beta/B$. Thus the ratio is
+at least a constant times $h^{-4}$, even with unrestricted access.
 
 \subsection{Occupancies at the threshold}\label{sec:count}
 
@@ -1046,23 +1289,36 @@ log positions to $j$ specified distinct prompts gives
  \E(C_l)_j=\frac{(N)_j(n)_{lj}}{(l!)^jN^{lj}}(1-j/N)^{n-lj}.
 \end{equation}
 Impossible assignments have value zero and $0^0=1$ here. For $l=r$
-the right side converges to $\eta^j$ for fixed $j$ and is at most
-$\eta^j$ for all $j$. The inversion identity
+the right side is at most $\eta^j$. More precisely, for $j\ge1$,
+\[
+ 0\le \eta^j-\E(C_r)_j\le C\eta^j j^2 N^{-1/r}.
+\]
+Indeed, after division by $\eta^j$ the factors are
+$(N)_j/N^j$, $(n)_{rj}/n^{rj}$, $(n/(cN^{1-1/r}))^{rj}$
+and $(1-j/N)^{n-rj}$. Their deficits sum to
+$O(j^2/N+j^2/n+j/n+jn/N)$ by $1-\prod(1-x_i)\le\sum x_i$
+for $x_i\in[0,1]$. The bound is trivial for impossible assignments
+after increasing $C$. The inversion
 \[
  \Prob(C_r=z)=\sum_{t\ge0}\frac{(-1)^t}{z!\,t!}\E(C_r)_{z+t}
 \]
 follows by evaluating the sum at a fixed count $b\ge z$, which gives
-$\binom bz(1-1)^{b-z}$. The summable bound $\eta^{z+t}/(z!\,t!)$
-allows passage to the limit, giving $e^{-\eta}\eta^z/z!$. The two
-tails above $K$ are at most $\eta/K$ by the first moments. Thus the
-convergence holds in total variation. Also
+$\binom bz(1-1)^{b-z}$. Substituting $\eta^{z+t}$ instead gives
+the Poisson mass. Summing absolute differences costs at most
+$CN^{-1/r}\sum_{j\ge1}(2\eta)^j j^2/j!$. Thus
+\begin{equation}\label{eq:counts}
+ \TV(\operatorname{Law}(C_r),\operatorname{Law}(Z))+
+ \Prob(\max_i T_i>r)=O(N^{-1/r}),
+\end{equation}
+where the last probability is at most $\binom n{r+1}N^{-r}$.
+For $1\le l<r$ we have $\E C_l\sim c^lN^{1-l/r}/l!$ and
+$\E(C_l)_2/(\E C_l)^2=1+O(N^{-1/r})$ by the same product bounds
+for $j=1,2$. Consequently, for a sufficiently small fixed $\kappa>0$
+and $s_N=\lfloor\kappa N^{1/r}\rfloor$,
 \[
- \Prob(\max_i T_i>r)\le\binom n{r+1}N^{-r}=o(1).
+  \Prob(\min_{1\le l<r} C_l<2s_N)=O(N^{-1/r})
 \]
-For $0\le l<r$, \eqref{eq:falling} gives
-$\E C_l\sim c^lN^{1-l/r}/l!$ and
-$\E(C_l)_2/(\E C_l)^2\to1$. Expanding the variance proves
-$C_l/\E C_l\to1$ in probability.
+by the variance formula and Chebyshev's inequality.
 
 \subsection{Simulating a finite learner from the limiting experiment}
 
@@ -1078,7 +1334,7 @@ Given the supplied $Z$, sample $C_r$ from this coupling and then
 sample ordered log identities from their known conditional law given
 $C_r$. The simulation uses no knowledge of $\nu$. Return a fixed
 output on mismatch or if some multiplicity exceeds $r$. The probability
-of either event is $o(1)$ uniformly in $\nu$.
+of their union is $O(N^{-1/r})$ by \eqref{eq:counts}.
 
 On agreement, assign the $Z$ supplied words in random order to the
 prompts of multiplicity $r$. For each shorter log generate its word
@@ -1090,167 +1346,374 @@ By independence across entries and the posterior formula, these steps
 supply exactly the joint history law on the matching event, including
 adaptive continuations. The loss is bounded by $2M+\beta\log2$.
 The simulated risk is therefore at most the finite learner's worst
-risk plus a uniform $o(1)$. Taking the infimum gives
-\begin{equation}\label{eq:liminf}
- V_{r,c,B}\le\liminf_{N\to\infty} R_N(B).
-\end{equation}
+risk plus $O(N^{-1/r})$, independently of $B$. Taking the infimum
+gives the left inequality in \eqref{eq:limit}. In particular
+$V_{r,c,B}\lesssim (1+B)^{-1}$ by letting $N$ grow at each fixed $B$.
 
-\subsection{Replacing displayed moments by estimates}\label{sec:frozen}
+\subsection{Using estimated moments in an exact-moment rule}\label{sec:frozen}
 
-For the reverse comparison we must approximate a decision rule that
-sees exact moments, using a log that provides only estimates. Directly
-substituting estimates into a discontinuous rule need not work. We
-first replace that rule by a choice among finitely many rules, each
-valid throughout a neighborhood of moment vectors.
+Write $x(\nu)=(m_1,\ldots,m_{r-1})$, and let $\mathcal X$ be the
+set of these vectors. Choose $x^\circ$ and $\rho>0$ such that
+the closed ball of radius $\rho$ about $x^\circ$ lies in $\mathcal X$.
+Indeed, the vectors from $r$ distinct point masses form a
+full-dimensional simplex by the Vandermonde determinant.
 
-There is no need to open a prompt with empty prefix. Privately select
-the prefix $1$ with probability $m_1$ and $0$ otherwise, withholding
-the chosen prefix from the simulated rule. Since
-$m_1\nu_1+(1-m_1)\nu_0=\nu$, this gives the correct law for the
-entire future of that prompt if its identity is retained. A one-bit
-prefix is allowed because $r\ge2$.
+A rule can dispense with empty-prefix requests. Choose a private
+singleton prefix, $1$ with probability $m_1$ and $0$ otherwise,
+and withhold it from the simulated rule. Since
+$m_1\nu_1+(1-m_1)\nu_0=\nu$, this reproduces the whole future
+of that prompt. The conversion works for every displayed feasible
+vector since $r\ge2$.
 
-Set
+\begin{lemma}[Perturbing the displayed moments]\label{lem:tilt}
+Let $0<\tau<1$ and $B\tau a^{1-r}\le1/2$. Take a rule with no
+empty-prefix requests and worst-case risk at most $V_{r,c,B}+\tau$.
+If $\|\widehat x-x(\nu)\|\le\rho\tau$, run the rule with its
+displayed moments frozen at
 \[
- \theta=(m_1,\ldots,m_{r+B},u_\nu),\qquad
- x(\theta)=(m_1,\ldots,m_{r-1}).
+ x'=(1-\tau)\widehat x+\tau x^\circ .
 \]
-The set $\Theta$ of possible $\theta$ is compact. In dimension
-$D_0=r+B+1$ consider a finite convex combination of points on the
-curve $(p,p^2,\ldots,p^{r+B},g(p))$. If there are more than $D_0+1$
-positive weights, the points augmented by a coordinate $1$ are
-linearly dependent. Move the weights along this dependence until one
-becomes zero, preserving nonnegativity, mass and barycenter. Iterating
-reduces the combination to $D_0+1$ points. These shorter combinations
-form a compact set, the continuous image of a simplex times
-$I^{D_0+1}$. Approximating integrals by finite sums proves the claim.
-Every prompt history has length at most $r+B$, and its probability
-or conditional continuation probability uses only the indicated
-moments. The target is also preserved. This proves the atom bound.
+In the Poisson experiment at $\nu$, its expected loss for this
+fixed input is at most $V_{r,c,B}+O(\tau)$.
+\end{lemma}
 
-Fix a rule that ignores the displayed moments, using only words,
-past actions and private randomness. Its risk is continuous on
-$\Theta$. With $Z$ bounded there are finitely many word and query
-histories after numbering openings in order. Their environmental
-probabilities are products of polynomial integrals and ratios of
-such integrals, with denominators at least $a^{r+B}$. At a fixed
-history the rule is independent of $\theta$, and the terminal loss
-is uniformly continuous in $u_\nu$ even for randomized actions.
-Integration over the private seed preserves continuity. Removing
-the cutoff on $Z$ costs a uniformly vanishing Poisson tail.
+\begin{proof}
+There is a law $\omega$ with moment vector
+$x^\circ+(1-\tau)(\widehat x-x(\nu))/\tau$. Thus $x'=x(\nu')$
+for $\nu'=(1-\tau)\nu+\tau\omega$. The learner needs only $x'$.
+With this input fixed, compare the same rule under the two laws.
+Conditional on $Z$, all supplied probabilities can be drawn from
+$\nu$ in the mixture construction with probability $(1-\tau)^Z$.
+At any opening with prefix $y$, the posterior under $\nu'$ puts
+mixture weight at most $\tau/a^{r-1}$ on $\omega_y$ since
+$\int l_y\,d\nu'\ge a^{r-1}$. Subsequent visits reuse that same
+draw. For any path under $\nu$, the weight of following it without
+ever using a contaminating draw is at least
+$1-Z\tau-B\tau a^{1-r}$. This follows by multiplying the conditional
+mixture weights along the path, even when the prefixes are selected
+adaptively.
 
-Take a rule within $\epsilon$ of $V_{r,c,B}$, using the singleton
-simulation to eliminate empty-prefix requests. Freeze its displayed
-moment input at $x_0\in x(\Theta)$, including any use of $m_1$ in
-that simulation. Its risk is at most $V_{r,c,B}+\epsilon$ on the
-entire set $x(\theta)=x_0$. By continuity and compactness there
-exists $\delta_{x_0}>0$ such that the risk is at most
-$V_{r,c,B}+2\epsilon$ for all $\theta$ with
-$\norm{x(\theta)-x_0}<\delta_{x_0}$. Otherwise a violating sequence
-would have a subsequence converging to the specified set.
-
-Cover $x(\Theta)$ by finitely many balls centered at $x_i$ of radii
-$\delta_i/3$ and keep their respective frozen rules. Given an
-independent pilot $\widehat x$, select the first center within
-$2\delta_i/3$ of it, with arbitrary fallback. Whenever
-$\norm{\widehat x-x(\theta)}<\min_i\delta_i/3$ a selection exists and
-the true moments lie in its full ball. Independence ensures that
-selecting a rule in this way preserves its risk bound on the
-subsequent experiment.
-
-\subsection{Supplying the limiting observations from logged prompts}
-
-Fix an arbitrary deterministic table. Take its empirical law
-$\nu=N^{-1}\sum_i\delta_{p_i}$, so $u_\nu=\mu$ exactly. Put
-$s_N=\lfloor N^{1/(3r)}\rfloor$. With probability tending to one,
-each multiplicity $l=1,\ldots,r-1$ has at least $2s_N$ prompts by
-Section~\ref{sec:count}. Select two disjoint uniform ordered lists of
-$s_N$ prompts at each such multiplicity, ignoring labels. Retain all
-prompts of multiplicity $r$ in random order.
-
-Conditional only on the occupancy counts, the concatenated list of
-identities is uniform without replacement by symmetry. First work on
-$C_r\le K$. Couple the list to independent uniform draws with
-replacement by using those draws when they are distinct and resampling
-without replacement otherwise. The probability of a discrepancy is
-at most
+Let $R$ be the risk under $\nu$ with input $x'$. Loss is nonnegative,
+bounded by $L_0=2M+\beta\log2$ and $1$-Lipschitz in the target.
+Since $|u_{\nu'}-u_\nu|\le2M\tau$, keeping just the uncontaminated
+paths gives
 \[
- \binom{2(r-1)s_N+K}{2}\frac1N=o(1)
+ V_{r,c,B}+\tau\ \ge\
+ (1-B\tau a^{1-r})R-L_0\eta\tau-2M\tau .
 \]
-for each fixed $K$. Use common random numbers for the logged labels
-and for a full sequence of $B$ future labels at each selected
-prompt. Coupling the sequences before the learner acts makes the
-bound uniform over all adaptive choices and all tables.
+Dividing and using $B V_{r,c,B}=O(1)$ proves the claim. Charging
+the discarded fraction against the risk itself avoids a factor of
+$B$ in the additive error.
+\end{proof}
 
-In the independent experiment use the first list of each length $l$
-to estimate $m_l$ by the fraction of all-win words. Each estimate
-has variance at most $1/(4s_N)$. In the second list reserve the
-first $B$ occurrences of each word of length $l$. Every word has
-probability at least $a^l$, so a shortage has probability $o(1)$
-uniformly, by the variance bound $s_N$ on each count and a finite
-union bound. Conditional on the second-list words, the reserved
-values are independent and have their respective laws $\nu_y$,
-because the selection used only the words. Each opening takes a
-distinct reserve with the requested prefix and keeps it for every
-later query. These continuations are independent of the pilot and
-of the length-$r$ prompts.
+\subsection{Supplying the experiment from logged prompts}
 
-For clarity, in the ideal experiment one may fill any reserve
-shortages with independent draws from the required posterior laws.
-This gives a complete independent supply with the correct conditional
-law for every word list. The actual rule uses a fixed fallback on
-shortage. Couple $C_r$ with $Z$ as in Section~\ref{sec:count}, using
-the same length-$r$ words and future sequences on agreement.
-The independent pilot selects a valid frozen rule with probability
-tending uniformly to one. Its ideal expected loss is at most
-$V_{r,c,B}+2\epsilon+o(1)$. Each shortage, count mismatch or failure
-of the list coupling changes the expected loss by at most its
-probability times the uniform loss bound. The tails above $K$ cost
-$O(\eta/K)$. Taking $N\to\infty$, then $K\to\infty$, then
-$\epsilon\downarrow0$ proves
-$\limsup_N R_{N,0}(B)\le V_{r,c,B}$. Together with
-$R_N(B)\le R_{N,0}(B)$ and \eqref{eq:liminf}, this proves
-Theorem~\ref{th:limit}.
+Fix an arbitrary deterministic table and put
+$\nu=N^{-1}\sum_i\delta_{p_i}$, so $u_\nu=\mu$. Take
+$\tau=C_0\sqrt{\log N/s_N}$ for a sufficiently large fixed $C_0$
+and $N$ large. If $B\tau a^{1-r}>1/2$, \eqref{eq:logged} already
+gives $R_{N,0}(B)=O(\tau)$. Otherwise apply Lemma~\ref{lem:tilt}.
+
+\paragraph{A pilot without replacement.}
+At each length $1\le l<r$ select a uniform ordered list of $s_N$
+prompts of multiplicity $l$ for the pilot and another disjoint list of
+\[
+ h_N=\lceil C_1(B+\log N)\rceil
+\]
+for continuations. For large $N$, $h_N\le s_N$.
+Also retain all $C_r$ prompts of length $r$ in random order. Ignore
+all labels when choosing the lists. On a shortage of identities
+return a fixed policy. Conditional only on the occupancy counts, the
+concatenated identities form a uniform list without replacement.
+For the comparison, draw the pilot identities first from a uniform
+permutation independent of the counts. Complete the identities of
+the log conditional on the selected lists. On shortage paths generate
+a fictitious pilot with the same law and leave it unused.
+
+Estimate $m_l$ by the pilot fraction of all-win words of length $l$.
+Its mean is $m_l$, and
+\[
+ \Prob\bigl(\|\widehat x-x(\nu)\|>\rho\tau\bigr)=O(N^{-1}).
+\]
+To see this for one list, reveal each identity and its all-win bit
+in turn. In the conditional expectation of the final sum, changing
+the current identity changes the expected sum of future bits by at
+most one, since they sample from a population differing in one entry.
+The current bit changes by at most one. Thus each martingale
+increment is centered and bounded in absolute value by two. Convexity
+bounds its conditional exponential moment at $t$ by
+$\cosh(2t)\le e^{2t^2}$. Iteration and Markov's inequality give
+$2e^{-s_N u^2/8}$ for deviations of the fraction above $u$ in
+absolute value. Take $u=\rho\tau/\sqrt{r-1}$ and sum over lists.
+
+\paragraph{Independent continuations.}
+Only the remaining $J=(r-1)h_N+C_r$ identities need to be coupled
+to independent uniform draws with replacement, independent also of
+the pilot. On paths with enough identities use those draws when
+they avoid the pilot and each other, and resample uniformly without
+replacement from outside the pilot on failure. The expected failure
+probability is at most
+\[
+ \E\left[\frac{(r-1)s_N J+\binom J2}{N}\right]
+   =O\left(\frac{s_N(h_N+1)+(h_N+1)^2}{N}\right)=O(\tau),
+\]
+using $\E C_r^2\le\eta+\eta^2$, $h_N=O(\sqrt{s_N})$ and $r\ge2$.
+Couple the labels and future streams before any query. Keeping
+the pilot itself without replacement matters when $r=2$, since
+$s_N^2/N$ then stays bounded away from zero.
+
+In the independent lists reserve the first $B$ occurrences of each
+word of each length $1\le l<r$. Each word has probability at least
+$a^{r-1}$. For sufficiently large fixed $C_1$ the chance of any
+shortage is $O(N^{-1})$. Indeed, for a count $X$ with word
+probability $p_y$, $\Prob(X<B)\le e^B\E e^{-X}
+\le \exp(B-(1-e^{-1})h_Np_y)$, and there are only finitely many
+words. Conditional on the word lists, the reserved probabilities
+are independent with the specified posterior laws. Each opening
+takes a distinct reserve and keeps it for every later visit.
+
+In the ideal comparison one may fill shortages from the corresponding
+posterior laws. Couple $C_r$ to $Z$ as before, using common words and
+future streams on agreement. Because the pilot has the same law at
+every count vector, it is independent of this ideal experiment.
+The actual rule uses the frozen input of Lemma~\ref{lem:tilt},
+with a fixed fallback if it is infeasible or the lists run short.
+First average the lemma over the pilot in the ideal experiment,
+paying $O(N^{-1})$ on the pilot error event. This step does not
+condition on successful coupling. The actual experiment differs on
+shortages, count mismatch or list coupling failure, together costing
+$O(\tau)$ in expected loss by boundedness. This gives the right
+inequality in \eqref{eq:limit}. All queries use logged prompts.
+
+\subsection{How many atoms suffice?}
+
+Put $k=r+B$. For fixed moments through $k$, each rule induces a
+fixed transcript law. Indeed, the joint likelihood at each prompt involves
+at most $k$ labels, and a requested prefix divides its likelihood by
+a positive polynomial integral. The risk for a fixed rule is therefore
+a convex function of $u_\nu$, of the form $A(u_\nu)-b u_\nu+b'$.
+Its maximum at those moments is attained at an endpoint of the
+feasible target interval.
+
+For completeness the feasible vectors $(m_1,\ldots,m_k,u_\nu)$ form
+the compact convex hull of $(p,\ldots,p^k,g(p))$ for $p\in I$.
+Any finite convex combination with more than $k+2$ terms can be
+shortened by moving weights along an affine dependence until one
+vanishes. The shorter combinations form a compact set, and finite
+sums approximate all integrals. At either endpoint above the vector
+lies on the boundary of this hull. A supporting hyperplane gives a
+nonzero function $P(p)+b_0 g(p)$, nonnegative on $I$ with zero
+integral there under the endpoint law, where $\deg P\le k$.
+One obtains such a plane, for example, by projecting exterior points
+approaching the boundary point onto the hull and taking a subsequential
+limit of the unit outward normals.
+
+Each interior support point is a zero of multiplicity at least two.
+If $b_0=0$ the polynomial has at most $k$ zeros counting multiplicity.
+Otherwise the $(k+1)$st derivative is a multiple of $g^{(k+1)}$,
+which has no zero for even $k$ and just one simple zero for odd $k$,
+by Section~\ref{sec:matching}. Repeated Rolle's theorem gives at most
+$k+1$ zeros for even $k$ and $k+2$ for odd $k$, counting multiplicity.
+Allowing two simple endpoint zeros gives at most
+$\lceil(k+2)/2\rceil$ support points. This reduction applies to the
+supremum for every rule and hence to the minimax value.
 
 \section{Beyond the sparse log envelope}\label{sec:consistency}
 
-The exponent in the log size specifies which collision counts remain
-bounded. For unrestricted access, one can remove that assumption and
-give an exact test for consistency.
+In this section we drop $n\le cN^{1-1/r}$ unless explicitly restored.
+Let $R_{N,F}^{\mathrm{cap}\ d}(B)$ impose both the access restriction
+and a cap of $d$ additional labels at each prompt. This includes
+unrestricted access and depth by taking $F=N$ and $d=B$.
 
 \begin{criterion}
-Fix $a,\beta$ and let $N\to\infty$ with arbitrary sequences
-$n=n_N$ and $B=B_N$. Then
+Fix $a,\beta$ and let $N\to\infty$ with arbitrary nonnegative
+integer sequences $n,B,F,d$. Put $b=\min\{B,d,n+F\}$. Then
 \begin{equation}\label{eq:criterion}
- R_N(B)\longrightarrow0
+ R_{N,F}^{\mathrm{cap}\ d}(B)\longrightarrow0
  \quad\Longleftrightarrow\quad
- B+\frac{n^k}{N^{k-1}}\longrightarrow\infty
- \quad\text{for every fixed integer } k\ge1.
+ b+\frac{n^k}{N^{k-1}}\longrightarrow\infty
+ \quad\text{for every fixed integer } k\ge1 .
 \end{equation}
+For unrestricted access and depth one can replace $b$ by $B$.
 \end{criterion}
 
 \begin{proof}
-Failure for one $k$ gives a subsequence with bounded $B$ and
-$n\le C N^{1-1/k}$. Apply Theorem~\ref{th:rate} with order
-$\max(2,k)$ to get a positive lower bound. Conversely, along any
-subsequence on which the risk is bounded away from zero,
-\eqref{eq:upper} forces bounded $B$, since that estimator ignores
-the log. Under the right side of \eqref{eq:criterion}, all fixed-order
-collision scales $n^k/N^{k-1}$ then diverge on this subsequence.
-For any fixed truncation of \eqref{eq:series} estimate the means of
-$p^k$ and $(1-p)^k$ by \eqref{eq:statistic} on the full log with
-$z=0$ and labels $Y$ and $1-Y$, respectively. The first inequality
-of \eqref{eq:variance} gives variance at most
+If the right side fails, some subsequence has bounded $b$ and
+$n\le C N^{1-1/k}$ for a fixed $k$. Pass to a further subsequence
+on which the same argument of the minimum stays bounded. For bounded
+$B$ use Theorem~\ref{th:rate} with order $\max(2,k)$. For bounded
+$d$ use \eqref{eq:cap} with that order. For bounded $n+F$ the frame
+has bounded size, so \eqref{eq:bayes} gives a positive lower bound.
+
+Conversely, use the block design on each nonempty frame with budget
+$\min(B,d)$ in place of $B_m$. This respects the cap. Using zero for the empty
+frame gives risk $O((1+\min(B,d))^{-1}+V_F)$ for
+arbitrary $n$, by \eqref{eq:upper} and \eqref{eq:samp}. If $n+F$
+diverges then $V_F\to0$. Indeed, either $F\ge(n+F)/2$, in which
+case $m\ge\min(N,F)$, or $n>(n+F)/2$, in which case
+$\E[1/D]\le1/n+1/N$. Hence along any subsequence with risk bounded
+away from zero, $b$ must stay bounded.
+
+Under the right side of \eqref{eq:criterion} all fixed-order collision
+scales $n^k/N^{k-1}$ then diverge along that subsequence. For any fixed
+truncation of \eqref{eq:series}, estimate the means of $p^k$ and
+$(1-p)^k$ by \eqref{eq:statistic} on the full log with $z=0$ and
+labels $Y$ and $1-Y$, respectively. The first inequality of
+\eqref{eq:variance} gives variance at most
 $C_k\sum_{l=1}^k N^{l-1}/n^l=o(1)$ for each term. The uniform
 series tail can be made arbitrarily small by increasing the fixed
-truncation. This contradicts the assumed positive bound.
+truncation. This contradicts the positive lower bound on risk.
+Finally, $\min(B,n+N)$ and $B$ have the same bounded subsequences
+as $N\to\infty$.
 \end{proof}
 
 For instance, $n=\lfloor N/\log N\rfloor$ permits offline consistency,
 since $n^k/N^{k-1}\sim N/(\log N)^k$ for each fixed $k$. This example
 also explains why a fixed $r$ matters in the sparse regime.
 
-\paragraph{Bounds on gaps and knowledge of scale.}
+\subsection{When the useful collision order grows}\label{sec:growing}
+
+When the log can estimate moments of increasing degree, one can
+determine the leading exponent of the gain from the log, even with
+a growing follow-up budget. Write
+\[
+  \chi=\frac{\sqrt{1-a}-\sqrt a}{\sqrt{1-a}+\sqrt a}\in(0,1).
+\]
+\begin{theorem}[Growing collision order]\label{th:growing}
+Fix $a,\beta$. For $n\ge1$ and $1+B<N$, let $t>n/N$ be the unique
+solution of
+\[
+ t L_N=\log\frac{N}{1+B},\qquad L_N=\log(tN/n).
+\]
+If $t\to\infty$ and $L_N\to\infty$, then uniformly in $F\ge0$,
+\begin{equation}\label{eq:growing}
+ \log\bigl((1+B)R_{N,F}(B)\bigr)
+    =2t\log\chi+O_{a,\beta}\bigl(t/L_N+\log t\bigr).
+\end{equation}
+\end{theorem}
+
+For instance, $n=N$ and $B=\lfloor N^\alpha\rfloor$, $0<\alpha<1$,
+give $t\sim(1-\alpha)\log N/\log\log N$.
+At $n=\lfloor N/\log N\rfloor$ and $B=0$ we get
+$t\sim\log N/(2\log\log N)$. The precision here is logarithmic.
+The scale $t$ balances the number of long words against $1+B$.
+Indeed, $n/(1+B)=t\exp((t-1)L_N)$, so the log is much larger
+than the follow-up budget in this regime.
+
+\begin{proof}
+\emph{Approximation and separation.}
+Put $b=1-2a=2\chi/(1+\chi^2)$ and $p=(1+b\cos\theta)/2$.
+The logit expansion used in the ranking lower bound of Aiyer and
+Shao~\cite[Appendix~E]{aiyer} takes the form
+\begin{equation}\label{eq:cosine}
+ g(p)=4\sum_{\substack{j\ge1\\j\ \mathrm{odd}}}
+                      \frac{\chi^j}{j}\cos(j\theta).
+\end{equation}
+Indeed the odds equal
+$|1+\chi e^{\mathrm i\theta}|^2/|1-\chi e^{\mathrm i\theta}|^2$.
+Expanding the logarithms and taking real parts proves the identity.
+
+Let $P_m$ be the truncation through degree $m$ in $p$. For $m\ge1$
+the sum of its absolute monomial coefficients is at most $C_a^m$,
+and the remainder $f_m=g-P_m$ satisfies
+\begin{equation}\label{eq:smooth-tail}
+ \max_{0\le l\le2}\sup_I |f_m^{(l)}|\le C_a m^3\chi^m .
+\end{equation}
+For the coefficient bound use $T_0=1$, $T_1=x$,
+$T_{j+1}=2xT_j-T_{j-1}$ for $T_j(\cos\theta)=\cos(j\theta)$,
+substituting $x=(2p-1)/b$. The recurrence grows the maximum
+coefficient norm so far by at most a fixed factor at each step.
+Also $T_j'(\cos\theta)=j\sin(j\theta)/\sin\theta$.
+The sine quotient is a sum of $j$ exponentials with frequencies
+$1-j,3-j,\ldots,j-1$. Taking real parts gives a sum of $j$
+Chebyshev polynomials of degrees below $j$. Thus $|T_j'|\le j^2$
+and $|T_j''|\le j^4$ on $[-1,1]$, including endpoints by continuity.
+Summing the differentiated tails proves \eqref{eq:smooth-tail}.
+
+For odd $k$, take $\theta_i=i\pi/k$, $0\le i\le k$, with weights
+$w_i=1/k$ in the interior and $1/(2k)$ at the endpoints. For
+$e_i=(-1)^i$, the signed average of $\cos(j\theta_i)$ equals one
+if $j$ is an odd multiple of $k$ and zero otherwise. This is the real
+part of the uniform average of $e^{\mathrm i(j+k)\theta_i}$ over the
+$2k$ equally spaced points on the circle, by reflection.
+Consequently the laws with weights $w_i(1\pm u e_i)$ on the
+corresponding probabilities agree below degree $k$, and their
+logit means have half-separation at least $4u\chi^k/k$ for $0<u\le1$.
+
+\emph{Lower bound.}
+Take the smallest odd $k\ge t(1+2/L_N)$. The expected number $H_k$ of
+prompts seen at least $k$ times satisfies
+\[
+ H_k\le N(en/(kN))^k
+ \le(1+B)\exp(tL_N-kL_N+k)\le1+B
+\]
+for large $N$, since $k=t+O(t/L_N+1)$.
+Use the two laws just constructed with $u=1/(16\sqrt{1+B})$ and
+independent entries conditional on the sign. The disclosure argument
+of Section~\ref{sec:expose} uses only cancellation on shorter words
+and the bounded signs. Hence transcript KL is at most
+$8u^2(H_k+B)\le1/8$ even with unrestricted follow-ups.
+By \eqref{eq:test} the squared error is at least
+\[
+  c_0\frac{\chi^{2k}}{k^2(1+B)}-\frac{M^2}{N}
+\]
+for a constant $c_0>0$. The subtraction is negligible since
+$N/(1+B)=e^{tL_N}$ and $k=O(t)$. This proves the lower bound
+in \eqref{eq:growing} by \eqref{eq:curvature}.
+
+\emph{Upper bound.}
+Choose $m=\lfloor t(1-C_0/L_N)\rfloor$ for a sufficiently large
+constant $C_0$ depending only on $a$. Eventually $1\le m\le n/2$.
+For each $1\le j\le m$, use \eqref{eq:statistic} on the full log
+with $z=0$ to estimate the mean of $p^j$. Retaining the dependence
+on the order in the overlap count gives
+\[
+ \Var U_j\le \frac2N\sum_{l=1}^j\binom jl(2jN/n)^l
+          \le \frac2N(1+2mN/n)^m.
+\]
+Here a second $j$-subset contains any specified $l$ positions of
+the first with probability $(j)_l/(n)_l\le(2j/n)^l$, and the
+absolute covariance at overlap $l$ is bounded by $2N^{l-1}$.
+The resulting unbiased estimator of the population mean of $P_m$
+has variance at most
+\[
+ \frac{2C_a^{2m}}{N}(1+2mN/n)^m
+ \le\frac{2}{1+B}\exp\{m(L_N+C_2)-tL_N\}
+ \le\frac{2\chi^{2t}}{1+B},
+\]
+by the triangle inequality in $L^2$, $mN/n\le e^{L_N}$ and
+$C_0>C_2+2\log(1/\chi)$, where $C_2=\log(3C_a^2)$ and $C_a\ge1$.
+
+For the remainder, draw prompts by sampling log positions uniformly
+with replacement. Conditional on the log, Lemma~\ref{lem:residual}
+with $J=I$, $w=1$ and \eqref{eq:smooth-tail} estimates the empirical
+average of $f_m$ with squared error $O_a(m^6\chi^{2m}/(1+B))$.
+The empirical average differs from the population average by mean
+squared error at most $C_a^2m^6\chi^{2m}/n$ since the initial draws
+are independent. Adding the estimates and clipping therefore gives
+risk $O_{a,\beta}(m^6\chi^{2m}/(1+B))$, using only logged prompts.
+Taking logarithms and using $t-m=O(t/L_N+1)$ completes the proof.
+\end{proof}
+
+\paragraph{The residual error at fixed depth.}
+Return to $n\le cN^{1-1/r}$ and let $N,B,n+F$ tend to infinity.
+For each fixed integer $d\ge1$, the lower and upper limits of
+$R_{N,F}^{\mathrm{cap}\ d}(B)$ are both of order
+$\chi^{2d}/(d+1)^2$, with comparison constants independent of $d$.
+Indeed use the odd grid order $k\in\{k_0+d,k_0+d+1\}$ and $u=1$
+in the conditional Jensen argument of \eqref{eq:cap}. Conversely,
+on the random frame of Section~\ref{sec:coverage} choose a uniform
+subset of size $\min(m,\lfloor B/d\rfloor)$ and request $d$ labels
+per selected prompt. This size tends to infinity in probability
+since $V_F\to0$ and $N\to\infty$. Conditional on size the subset
+is uniform. Estimate $P_d(p)$ by replacing each $p^j$ by the product
+of the first $j$ labels. For fixed $d$ this statistic is bounded, so
+both label noise and sampling error vanish in mean square upon
+averaging, using zero on an empty subset. The remaining uniform bias
+is at most $4\chi^{d+1}/((d+1)(1-\chi))$ by \eqref{eq:cosine}.
+This order of limits keeps $d$ fixed while the sample sizes grow.
+
+\subsection{Bounds on gaps and knowledge of scale}
 Without a uniform bound on the gaps, consider the two tables of
 reward differences $(3t,-t)$ and $(t,-3t)$ for $N=2$. Their target
 means are $t$ and $-t$. Use common uniform noise and a common seed.
@@ -1259,48 +1722,83 @@ label is at most $e^{-t}$. Consequently the average sign error of the
 test $\widehat q\ge1/2$ is at least $(1-(n+B)e^{-t})/2$. On an
 error the correct pure action improves the objective by at least
 $t/2-\beta\log2$. Letting $t$ grow gives infinite worst-case regret
-at any finite budget. If the scale of the link is unknown, gaps
-$(1,1)$ at scale one and $(2,2)$ at scale two give identical
-observations but different shared optima at fixed $\beta$. The
+at any finite budget. With an unknown scale $\zeta$ and win probability
+$\sigma(\mathrm{gap}/\zeta)$, take $v=M/2$.
+Gaps $(v,v)$ at scale one and $(2v,2v)$ at scale two give identical
+observations in the allowed probability range but different shared
+optima at fixed $\beta$. The
 misspecification studied here concerns the policy restriction under
 a known comparison model.
 
 \paragraph{Finite verification.}
-The accompanying \href{https://github.com/zxcipo753/adaptive-prompt-labels-dpo-misspecification}{verification program}
-checks the five-table example, posterior calculations, adaptive tests,
-finite sampling identities and collision estimates with rational
-arithmetic. It checks $1{,}875$ schedules over $125$ budgets through
-$10^{12}$, three probability bounds $a\in\{7/16,9/25,19/100\}$
-and frame sizes $1$, $2$, $3$, $7$ and $23$.
-The decision trees maximize total variation between specified
-alternatives. The uniform regret bounds and the limiting experiment
-are proved analytically.
+The accompanying program \texttt{verify.py}
+uses rational arithmetic to check finite instances of the policy
+identity, posterior and collision calculations, block schedules,
+group allocations, cosine moments and occupancy laws. Its decision trees optimize total variation between
+specified alternatives. The regret bounds and the comparison of
+minimax values are analytic.
 
 \section*{Author contributions and use of AI}
 \begingroup
 \hyphenpenalty=10000
-Peiwei Wu and Qian Peng conceived the research program, shaped the mathematical framework and proof strategy, reviewed and revised the manuscript, and take responsibility for the content of the paper. AI assistants (Antigravity and Codex) contributed to proof exploration, verification scripting, and manuscript drafting.
+Peiwei Wu and Qian Peng conceived the research program, formulated the theoretical framework and proof strategy, reviewed and revised the manuscript, and take responsibility for the content of the paper. AI assistants (Antigravity and Codex) contributed to proof exploration, verification scripting, and manuscript drafting.
 \par\endgroup
 \begingroup
 \small
-\begin{thebibliography}{9}
+\begin{thebibliography}{99}
 \setlength{\itemsep}{4pt}
 
+\bibitem{aiyer}
+S.~Aiyer and H.~Shao.
+How many repeated pairwise comparisons are needed for ranking under
+heterogeneity? \arxiv{2610.10795v1} (2026).
+
+\bibitem{ali}
+E.~Ali. Sharp minimax rates and adaptive estimation of latent
+proportions in bivariate Poisson mixtures. \arxiv{2611.26047v1} (2026).
+
 \bibitem{chayti}
-Chayti, El Bakkali, and Saadi.
-\href{https://arxiv.org/abs/2602.05622}{arXiv:2602.05622} (2026),
-Definition~3.5 and Theorem~3.6.
+E.~M. Chayti, T.~El Bakkali, and O.~Saadi.
+Nonsmooth nonconvex optimization from noisy comparisons:
+Unbiased gap estimation and the price of preference feedback.
+\arxiv{2602.05622v3} (2026).
+
+\bibitem{giles}
+M.~B. Giles.
+\href{https://doi.org/10.1007/978-3-319-72456-0_20}{MLMC
+for nested expectations}. In \emph{Contemporary Computational
+Mathematics: A Celebration of the 80th Birthday of Ian Sloan}.
+Springer (2018), 425--442.
 
 \bibitem{gopalan}
-Gopalan, Ray Chowdhury, and Banerjee.
-\href{https://arxiv.org/abs/2510.20413}{Why DPO is a misspecified
-estimator and how to fix it}. \arxiv{2510.20413} (2025).
+A.~Gopalan, S.~Ray Chowdhury, and D.~Banerjee.
+\href{https://proceedings.iclr.cc/paper_files/paper/2026/hash/8f6c674a7edf57912f1a5830f4a66e3f-Abstract-Conference.html}{Why DPO is a misspecified estimator and how to fix it}.
+\emph{International Conference on Learning Representations} (2026).
+\arxiv{2510.20413} (2025).
+
+\bibitem{han}
+J.~Han, V.~Goyal, and W.~Ma.
+Which pairs to compare for LLM post-training?
+\arxiv{2606.19607v2} (2026).
 
 \bibitem{lee}
 J.~C.~H. Lee and P.~Valiant.
-\href{https://arxiv.org/abs/1904.09228}{Uncertainty about uncertainty:
+\href{https://doi.org/10.1137/1.9781611976465.25}{Uncertainty about uncertainty:
 Optimal adaptive algorithms for estimating mixtures of unknown coins}.
-\arxiv{1904.09228} (2019).
+\emph{ACM--SIAM Symposium on Discrete Algorithms} (2021), 414--433.
+Extended version, \arxiv{1904.09228v3} (2021).
+
+\bibitem{lin}
+X.~Lin, A.~Verma, Z.~Dai, D.~Rus, S.-K.~Ng, and B.~K.~H. Low.
+ActiveDPO: Active direct preference optimization for sample-efficient alignment.
+\emph{International Conference on Learning Representations} (2026).
+\arxiv{2505.19241v2} (2026).
+
+\bibitem{mendo}
+L.~Mendo.
+\href{https://doi.org/10.1007/s00362-024-01639-w}{Estimating odds and
+log odds with guaranteed accuracy}.
+\emph{Statistical Papers} \textbf{66} (2025), article~26.
 
 \bibitem{nika}
 A.~Nika et al.
@@ -1316,6 +1814,19 @@ R.~Rafailov, A.~Sharma, E.~Mitchell, C.~D. Manning, S.~Ermon, and C.~Finn.
 \emph{Advances in Neural Information Processing Systems} \textbf{36}
 (2023), 53728--53741.
 
+\bibitem{shirali}
+A.~Shirali, A.~Nasr-Esfahany, A.~Alomar, P.~Mirtaheri,
+R.~Abebe, and A.~D. Procaccia.
+\href{https://proceedings.neurips.cc/paper_files/paper/2025/hash/6537833d11b4bc2f2cd150780b3b168c-Abstract-Conference.html}{Direct alignment with heterogeneous preferences}.
+\emph{Advances in Neural Information Processing Systems} \textbf{38} (2025).
+
+\bibitem{syed}
+Y.~Syed and G.~Wang.
+\href{https://proceedings.mlr.press/v202/syed23a.html}{Optimal randomized
+multilevel Monte Carlo for repeatedly nested expectations}.
+In \emph{Proceedings of the 40th International Conference on Machine Learning},
+PMLR \textbf{202} (2023), 33343--33364.
+
 \bibitem{tian}
 K.~Tian, W.~Kong, and G.~Valiant.
 \href{https://papers.nips.cc/paper_files/paper/2017/hash/bc4e356fee1972242c8f7eabf4dff517-Abstract.html}{Learning populations of parameters}.
@@ -1325,6 +1836,11 @@ K.~Tian, W.~Kong, and G.~Valiant.
 B.~van Opheusden, L.~Acerbi, and W.~J. Ma.
 \href{https://doi.org/10.1371/journal.pcbi.1008483}{Unbiased and efficient log-likelihood estimation with inverse binomial sampling}.
 \emph{PLOS Computational Biology} \textbf{16} (2020), no.~12, e1008483.
+
+\bibitem{wills}
+J.~Wills, Y.~Li, Y.~Ying, and D.-X.~Zhou.
+Statistical learning theory for direct preference optimization.
+\arxiv{2610.25856} (2026).
 
 \bibitem{wood}
 G.~R. Wood.

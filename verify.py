@@ -347,6 +347,14 @@ def occupancy_and_reach():
                 v = mean(F(n_ids - m, n_ids*(m+1)) for m in ms)
                 bayes = mean(F((n_ids-m)*(n_ids+2), 6*n_ids**2*(m+2)) for m in ms)
                 check(bayes >= v / 12, "reach lower bound")
+                for budget in (0, 1, 13, 10**6):
+                    cap = min(budget, 1 // v) if v else budget
+                    for m in set(ms):
+                        used = min(cap, m + (m*cap+n_ids-1)//n_ids)
+                        vm = F(n_ids-m, n_ids*(m+1))
+                        check(0 <= used <= budget, "random frame budget")
+                        check(used <= m*(2 + F(cap, n_ids)), "frame load")
+                        check(F(1, 1+used) <= F(2, 1+cap) + 2*vm, "frame error")
                 cases += 1
 
     # Under a uniform mixing probability each particular N-bit configuration
@@ -382,9 +390,14 @@ def local_phase():
     for pairs in product(tuple(product(range(n_ids), range(2))), repeat=n):
         ids, ys = zip(*pairs)
         mass = prod(ps[i] if y else 1-ps[i] for i, y in pairs) / n_ids**n
+        coefficients = [[F(1), F(0), F(0), F(0)] for _ in ps]
+        for i, y in pairs:
+            for k in range(3, 0, -1):
+                coefficients[i][k] += (y-z)*coefficients[i][k-1]
         for k, subs in kernels.items():
             value = sum((prod(ys[t]-z for t in a) for a in subs
                          if len({ids[t] for t in a}) == 1), F(0))
+            check(sum(row[k] for row in coefficients) == value, "collision recurrence")
             estimates[k] += mass * value * n_ids**(k-1) / len(subs)
     for k in kernels:
         check(estimates[k] == mean((p-z)**k for p in ps), ("U-statistic", k))
@@ -401,19 +414,162 @@ def local_phase():
         check(h**(2*j)/(1+budget*h*h) <= 3*w[j], "remainder cutoff")
         batch = -(-1 // (h*h))
         limit = budget // batch
-        cost, k = 0, j
+        cost, level = 0, 0
         while True:
-            wk = F(1, k*2**(k-j+1))
-            blocks = (limit*wk) // 1
-            check(max(1, blocks) >= (1+limit)*wk/4, "level floor")
+            weight = F(3, 8)**level / 4
+            blocks = (limit*weight) // 1
+            check(max(1, blocks) >= (1+limit)*weight/4, "level floor")
             if not blocks:
                 break
-            cost += batch*k*blocks
-            k += 1
+            cost += batch*2**level*blocks
+            level += 1
         check(cost <= budget and 1+budget*h*h <= 3*(1+limit), "batch cost")
         cases += 1
     print("PASS  1296 ordered labeled logs for U_1, U_2, U_3 and", cases,
           "width-dependent allocations")
+
+
+def batch_differences():
+    # f(x) = x^3 has derivative with Lipschitz constant six on [0,1].
+    for p in (F(1, 4), F(1, 2), F(7, 10)):
+        running = p
+        for n in (1, 2, 4, 8):
+            fourth = correction = F(0)
+            for i, j in product(range(n+1), repeat=2):
+                u, v = F(i, n), F(j, n)
+                weight = comb(n, i)*comb(n, j)*likelihood(p, i+j, 2*n-i-j)
+                diff = ((u+v)/2)**3 - (u**3+v**3)/2
+                check(abs(diff) <= F(6, 8)*(u-v)**2, "midpoint")
+                fourth += weight*(u-v)**4
+                correction += weight*diff
+            check(n*n*fourth <= 3, "fourth moment")
+            running += correction
+            target = sum(comb(2*n, i)*likelihood(p, i, 2*n-i)*F(i, 2*n)**3
+                         for i in range(2*n+1))
+            check(running == target, "batch telescope")
+    print("PASS  antithetic batch differences and fourth moments")
+
+
+def group_design():
+    """Square group sizes make the continuous allocation rational."""
+    def splits(total, groups):
+        if groups == 1:
+            yield (total,)
+        else:
+            for x in range(total + 1):
+                for rest in splits(total - x, groups - 1):
+                    yield (x,) + rest
+
+    for roots in ((1,), (1, 1, 1), (7, 2, 1), (4, 3, 1, 1), (19, 1, 1, 1)):
+        weights = [F(t*t, sum(u*u for u in roots)) for t in roots]
+        for budget in range(10):
+            threshold = max(F(sum(roots[:i]), budget+i)
+                            for i in range(1, len(roots)+1))
+            scales = [max(F(1), t/threshold) for t in roots]
+            check(sum(scales)-len(roots) == budget, "continuous budget")
+            value = sum(w/s for w, s in zip(weights, scales))
+            rounded = sum(w/(s//1) for w, s in zip(weights, scales))
+            discrete = []
+            for counts in splits(budget, len(roots)):
+                discrete.append(sum(w/(1+b) for w, b in zip(weights, counts)))
+                excess = sum(w/s for w, s, b in zip(weights, scales, counts)
+                             if b > 2*s)
+                check(2*excess <= value, "overallocated groups")
+            check(value <= min(discrete) <= rounded <= 2*value, "group optimum")
+    print("PASS  group allocation against exhaustive integer designs")
+
+
+def perturbed_histories():
+    """Compare path masses directly after mixing in a second population."""
+    ps = (F(1, 4), F(1, 2), F(3, 4))
+    base = (F(1, 3), F(2, 3), F(0))
+    other = (F(0), F(0), F(1))
+    tau = F(1, 256)
+    mixed = tuple((1-tau)*u + tau*v for u, v in zip(base, other))
+    r, budget = 3, 4
+
+    @lru_cache(None)
+    def mass(law, word):
+        wins = sum(word)
+        return integrated(ps, law, wins, len(word)-wins)
+
+    def leaf(law, records):
+        return prod(mass(law, entire)/mass(law, prefix)
+                    for prefix, entire in records)
+
+    def paths(records, left):
+        if not left:
+            yield records
+            return
+        # Losses open a prompt with a selected prefix. Wins revisit an old one.
+        latest = records[-1][1]
+        if latest[-1] == 0:
+            prefix = latest[-2:]
+            records = records + ((prefix, prefix),)
+            i = len(records)-1
+        else:
+            i = sum(latest) % len(records)
+        prefix, word = records[i]
+        for y in (0, 1):
+            new = list(records)
+            new[i] = (prefix, word+(y,))
+            yield from paths(tuple(new), left-1)
+
+    total = changed = F(0)
+    for first in product((0, 1), repeat=r):
+        for records in paths((((), first),), budget):
+            p, q = leaf(base, records), leaf(mixed, records)
+            total += p
+            changed += q
+            factor = (1-tau)*(1-tau/min(ps)**(r-1))**(len(records)-1)
+            check(q >= factor*p, "adaptive path domination")
+    check(total == changed == 1, "adaptive path masses")
+    print("PASS  perturbed population and adaptive prefix continuations")
+
+
+def cosine_grid():
+    # With chi = 1/4 the three-step grid has rational probabilities.
+    chi = F(1, 4)
+    b = 2*chi/(1+chi**2)
+    ps = [(1+b*x)/2 for x in (1, F(1, 2), F(-1, 2), -1)]
+    wp = [F(1, 3), F(0), F(2, 3), F(0)]
+    wm = wp[::-1]
+    for length in range(3):
+        for wins in range(length+1):
+            check(integrated(ps, wp, wins, length-wins) ==
+                  integrated(ps, wm, wins, length-wins), "short cosine words")
+    lower = sum(w*logit_interval(p, 16)[0] for p, w in zip(ps, wp))
+    check(lower > 4*chi**3/3, "cosine separation")
+    # Work modulo X^(2k)-1. The signed grid average extracts frequency k.
+    for k in range(1, 18, 2):
+        coeff = [F(1)] + [F(0)]*(2*k-1)
+        for j in range(k+1):
+            if j < k:
+                check(coeff[k] == 0, "grid moment cancellation")
+            else:
+                check(coeff[k] == 2*(b/4)**k, "first nonzero grid moment")
+            coeff = [coeff[i]/2 + b*(coeff[i-1]+coeff[(i+1) % (2*k)])/4
+                     for i in range(2*k)]
+    print("PASS  cosine grid moments and certified logit separation")
+
+
+def odd_moment_obstruction():
+    # Compare a finite difference with the tail after the last known odd term.
+    for r, h in product(range(2, 12), (F(1, 2), F(1, 4), F(1, 16), F(1, 64))):
+        k = max(j for j in range(1, r) if j % 2)
+        q = 4
+        population, log_size = q**r, q**(r-1)
+        check(F(log_size**k, population**(k-1)) == q**(1+r % 2), "collision scale")
+        ps, weights, signs, _, _ = family(k, (2+h)/4, h/4, F(1, 4))
+        lower = 0
+        for p, weight, sign in zip(ps, weights, signs):
+            lo, hi = logit_interval(p, 32)
+            lower += weight * (lo if sign == 1 else -hi)
+            t = 2*p-1
+            poly = 2*sum(t**j / j for j in range(1, k+1, 2))
+            check(poly <= lo <= hi <= poly + 3*h**(k+2)/(k+2), "odd tail")
+        check(lower >= 2*factorial(k-1)*(h/(4*k))**k, "odd separation")
+    print("PASS  odd moments and the relative-error obstruction")
 
 
 def fixed_budget_experiment():
@@ -468,6 +624,11 @@ def main():
     schedules()
     occupancy_and_reach()
     local_phase()
+    batch_differences()
+    group_design()
+    perturbed_histories()
+    cosine_grid()
+    odd_moment_obstruction()
     fixed_budget_experiment()
     print("All finite checks passed. Universal rates and limits are analytic.")
 

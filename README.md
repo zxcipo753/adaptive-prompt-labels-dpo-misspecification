@@ -3,54 +3,66 @@
 **Peiwei Wu and Qian Peng** · December 28, 2026  
 Corresponding author — [Qian Peng](mailto:qianpeng@student.unimelb.edu.au)
 
-[Read the paper](main.pdf) · [LaTeX source](main.tex) · [Verification program](verify.py) · [Citation](CITATION.cff) · [GitHub repository](https://github.com/zxcipo753/adaptive-prompt-labels-dpo-misspecification)
+[Current manuscript source](main.tex) · [First-release PDF](main.pdf) · [Finite checks](verify.py) · [Citation](CITATION.cff) · [Repository](https://github.com/zxcipo753/adaptive-prompt-labels-dpo-misspecification)
 
-## What can a repeated comparison tell us?
+**Edition note.** The PDF is the original paper preserved in the [first-release archive](https://doi.org/10.5281/zenodo.25747906). The current source extends the depth result to partial access, treats unequal groups, gives a quantitative Poisson approximation and adds the growing-order theorem. The theorem references below follow the source. The local checksum list covers the files in this directory, including the original PDF.
 
-Three equally likely prompts have win probabilities $1/4, 5/8, 5/8$. The mean win probability is $1/2$, but the mean log odds are $\log(25/27)/3<0$. Unweighted direct preference optimization (DPO) fits the first quantity. Maximizing KL-regularized reward with a single shared policy requires the second. Repeating comparisons on one prompt lets us estimate powers of its win probability, which in turn recover the log odds.
+## Why repeat a comparison?
 
-The paper studies a deterministic table of $N$ prompts with two actions, a known Bradley–Terry scale, probabilities in $[a,1-a]$ for fixed $0<a<1/2$, a uniform reference and fixed regularization weight $\beta>0$. The log contains $n\le cN^{1-1/r}$ independent uniform prompt draws with replacement, for fixed $c>0$ and integer $r\ge2$. Each follow-up costs one of $B$ labels and produces a fresh independent comparison at the chosen prompt. The loss is expected regret relative to the best policy in the specified class.
+Three equally likely prompts have win probabilities $1/4,5/8,5/8$. Half the comparisons favor action 1 in expectation. Yet the product of the three odds is $25/27$, so the mean reward gap favors action 0. Unweighted direct preference optimization (DPO) pools wins. Maximizing KL-regularized reward with one shared policy requires the mean log odds. A run of $k$ wins on a single random prompt measures the $k$th moment of its win probability.
 
-| Query access and policy class | Minimax regret up to constant factors |
+The model has a deterministic table of $N$ prompts, two actions, a known unit Bradley–Terry scale, probabilities in $[a,1-a]$, a uniform reference and penalty weight $\beta>0$. The log records $n$ independent uniform draws with replacement, their identities and one label each. The learner can request at most $B$ fresh comparison labels on every history. The loss is expected regret to the best policy in the specified class. These are statistical bounds on labels. They do not bound optimization costs or predict neural training behavior.
+
+## Sparse logs
+
+Fix $0<a<1/2$, $\beta>0$, $c>0$ and integer $r\ge2$. For $n\le cN^{1-1/r}$ the following orders hold uniformly in the budgets. If at most $F$ distinct new prompts may be queried, let $D$ count distinct logged prompts, $m=\min(N,D+F)$ and $V_F=\mathbb E[(N-m)/(N(m+1))]$.
+
+| Access and policy class | Minimax regret up to constant factors |
 | --- | --- |
 | Any prompt, one shared probability | $1/(1+B)$ |
+| Up to $F$ new prompts, one shared probability | $1/(1+B)+V_F$ |
 | Logged prompts only, one shared probability, $N\ge2$ | $1/(1+B)+1/(1+n)$ |
-| Any prompt, identical win probabilities | $1/(1+n+B)$ |
-| Any prompt, one probability per balanced group, $d$ groups | $d/(d+B)$ |
+| Any prompt, identical win probabilities, one shared probability | $1/(1+n+B)$ |
+| Any prompt, one free probability per group of proportion $\pi_i$ | $\min\sum_i\pi_i/(1+x_i)$ over $x_i\ge0$ with $\sum_i x_i\le B$ |
 
-When $n=\lfloor\sqrt N\rfloor$ and $B=N$, logged-only access gives order $N^{-1/2}$ and full access gives order $N^{-1}$. Under full access a randomized schedule fixed before seeing any labels attains the optimal rate. The maximum number of follow-ups required at one prompt has order $\log(1+B)+B/N$. Reacting to outcomes can still improve finite discrimination, as Section 4.2 illustrates.
+When $n=\lfloor\sqrt N\rfloor$ and $B=N$, logged-only access gives order $N^{-1/2}$ and full access gives order $N^{-1}$. Theorem 2 sets $K=\min(B,\lfloor1/V_F\rfloor)$, using $K=B$ when $V_F=0$. As $K$ grows, the optimal maximum additional depth at one prompt for rate-optimal regret has order $\log(1+K)+K/N$. A schedule based only on identities and private randomness suffices.
 
-Theorem 3 gives the rate for a known upper bound on the range of prompt probabilities with unknown center. Theorem 4 proves an upper bound for arbitrary compact convex probability classes and a matching lower bound for balanced groups. Theorem 5 identifies the common limit for the two access rules at **fixed** $B$ and $n=\lfloor cN^{1-1/r}\rfloor$ through a Poisson decision problem.
+Theorem 3 gives the rate for a known upper bound on the range of prompt probabilities with unknown center. Theorem 4 gives an upper bound $O(d/(d+B))$ for compact convex policy classes of affine dimension at most $d\ge1$. Groups of nearly equal size attain this order.
+
+At $n=\lfloor cN^{1-1/r}\rfloor$, Theorem 5 approximates both access extremes by a common Poisson decision problem with additive error $O(N^{-1/(2r)}\sqrt{\log N})$ uniformly in $B$. Relative accuracy follows for $B=o(N^{1/(2r)}/\sqrt{\log N})$ and can fail for larger budgets. In particular, if $k$ is the largest odd integer below $r$, then for any fixed $b>0$ and $B\ge bN^{1-k/r}$ the ratio of the finite risk to the Poisson value can be arbitrarily large across fixed choices of the probability interval.
+
+## Growing collision orders
+
+Section 8 gives a consistency criterion for arbitrary log sizes, access budgets and per-prompt caps. With no additional depth cap, for $n\ge1$ and $1+B<N$ let $t>n/N$ solve $t\log(tN/n)=\log(N/(1+B))$. If both $t$ and $\log(tN/n)$ diverge, Theorem 6 gives, uniformly in $F$,
+
+$$
+R_{N,F}(B)=(1+B)^{-1}\chi^{2t+o(t)},\qquad
+\chi=\frac{\sqrt{1-a}-\sqrt a}{\sqrt{1-a}+\sqrt a}.
+$$
+
+This determines the leading logarithmic exponent. The theorem gives an explicit bound on the remainder.
 
 ## Reproduce the finite checks
 
-Run these commands in the repository root with Python 3.8 or later. The verifier uses the standard library, integer and rational arithmetic, and deterministic enumeration.
+Run from this directory using Python 3.8 or later with the standard library.
 
 ```sh
 shasum -a 256 -c SHA256SUMS.txt
-python3 -I -S -B verify.py
+OMP_NUM_THREADS=1 python3 -I -S -B verify.py
 ```
 
-A successful run exits with status zero. It checks the following finite cases.
+The program checks policy identities, information bounds, schedules, collision estimates, group allocations, adaptive continuations and cosine moments using integer and rational arithmetic. Its decision trees optimize total variation for specified hypotheses. The paper proves the general regret bounds and limiting statements analytically.
 
-- 156 exponentiated policy regret identities, including both pure policies, and all 64 ordered labeled logs in the five-table example.
-- 81 mixture calculations, 435 posterior histories and 24,926 adaptive testing states across 14 runs. A separate one-revisit check gives total variation $1/32$ for a fixed revisit and $19/512$ for an outcome-dependent choice.
-- **1,875 schedules over 125 budgets through $10^{12}$, three probability bounds and frame sizes 1, 2, 3, 7 and 23.** The budgets are 0 through 120, 211, 4,095, $10^6$ and $10^{12}$. The lower bounds on win probabilities are $7/16$, $9/25$ and $19/100$. Five risk bounds use all permutations of a three-slot frame.
-- 120 access settings, 35 posterior variance identities, 1,296 ordered labeled logs for three collision statistics and 200 width-dependent allocations.
-- 480 factorial-moment inversions and 28 continuation identities.
+## Building from source
 
-The decision trees optimize total variation for two specified hypotheses. The paper proves the regret inequalities, the dimension bound, the consistency criterion and the limiting experiment analytically.
-
-## Build the paper
-
-With Tectonic installed, compile into a separate directory to preserve the distributed PDF and its checksum.
+The source includes the bibliography. With Tectonic installed, build into a separate directory to preserve the archived PDF and its checksum.
 
 ```sh
 mkdir -p build
 tectonic --outdir build main.tex
 ```
 
-The source includes the bibliography. With the TeX resources already cached, add `--only-cached` for an offline build.
+With the TeX resources already cached, add `--only-cached` for an offline build.
 
 ## Author contributions and use of AI
 

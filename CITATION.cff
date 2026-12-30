@@ -1,6 +1,6 @@
 cff-version: 1.2.0
 message: "Please cite the preprint and its accompanying finite verification program using this record."
-type: dataset
+type: software
 title: "The Value of Repeated Prompt Labels under DPO Misspecification"
 authors:
   - family-names: Wu
@@ -10,8 +10,8 @@ authors:
     given-names: Qian
     email: qianpeng@student.unimelb.edu.au
     orcid: "https://orcid.org/0009-0009-2486-2485"
-version: "v1.0.0"
-date-released: 2026-12-28
+version: "1.1.0"
+date-released: "2026-12-28"
 url: "https://github.com/zxcipo753/adaptive-prompt-labels-dpo-misspecification"
 repository-code: "https://github.com/zxcipo753/adaptive-prompt-labels-dpo-misspecification"
 keywords:
